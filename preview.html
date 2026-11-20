@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 298;
+      window.PFLX_PATCH   = 299;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -86422,13 +86422,28 @@ RESPONSE RULES:
             state.w = Math.max(MINW, Math.min(window.innerWidth - 16, state.w));
             state.h = Math.max(MINH, Math.min(window.innerHeight - 16, state.h));
         }
+        // v299 -- on phones the dock and its icon stay between the toolbar and the bottom ticker,
+        // so they can never cover the app icons or sit under the iPhone clock.
+        function _pflxEdge(sel, which) {
+            try {
+                var el = document.querySelector(sel); if (!el || getComputedStyle(el).display === 'none') return 0;
+                var r = el.getBoundingClientRect(); return which === 'top' ? Math.max(0, Math.round(r.bottom)) : Math.max(0, Math.round(window.innerHeight - r.top));
+            } catch (e) { return 0; }
+        }
+        function _pflxBand() {
+            if (window.innerWidth > 640) return { top: 8, bot: 8 };
+            return { top: _pflxEdge('.toolbar', 'top') + 6, bot: _pflxEdge('#persistentTicker', 'bot') + 6 };
+        }
         function clampRectPos() {
+            var band = _pflxBand();
+            if (window.innerWidth <= 640) { var room = window.innerHeight - band.top - band.bot; if (room > 200 && state.h > room) state.h = room; }
             state.x = Math.max(8, Math.min(window.innerWidth - state.w - 8, state.x));
-            state.y = Math.max(8, Math.min(window.innerHeight - state.h - 8, state.y));
+            state.y = Math.max(band.top, Math.min(window.innerHeight - state.h - band.bot, state.y));
         }
         function clampIcon() {
-            icon.x = Math.max(4, Math.min(window.innerWidth - ICON - 4, icon.x));
-            icon.y = Math.max(4, Math.min(window.innerHeight - ICON - 4, icon.y));
+            var band = _pflxBand(), size = (fab && fab.offsetWidth) || ICON;
+            icon.x = Math.max(4, Math.min(window.innerWidth - size - 4, icon.x));
+            icon.y = Math.max(band.top > 8 ? band.top : 4, Math.min(window.innerHeight - size - (band.bot > 8 ? band.bot : 4), icon.y));
         }
         function persist() {
             try { localStorage.setItem(RECTK, JSON.stringify({ x: state.x, y: state.y, w: state.w, h: state.h })); } catch (e) {}
@@ -92702,6 +92717,52 @@ window.PFLX_GOOGLE_CLIENT_ID = window.PFLX_GOOGLE_CLIENT_ID || '276938884976-48s
 })();
 
 </script>
+<style id="pflx-v299-phone">
+/* ═══ PATCH PLATFORM v299 — phone layout (Ennis 20 Nov: "I can't even access the top toolbar unless I'm in landscape mode")
+   Root cause: viewport-fit=cover + black-translucent status bar lets the page run under the iPhone clock/notch, and
+   the toolbar had no top safe-area padding, so in portrait its buttons sat behind the status bar. Landscape puts the
+   notch at the side, which is why it worked there. --pflx-sim-safe-* only exist for automated tests. ═══ */
+:root {
+  --pflx-safe-top: var(--pflx-sim-safe-top, env(safe-area-inset-top, 0px));
+  --pflx-safe-bottom: var(--pflx-sim-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --toolbar-height: calc(64px + var(--pflx-safe-top));
+}
+.toolbar { padding-top: var(--pflx-safe-top) !important; }
+#persistentTicker.message-ticker-bar { height: calc(var(--ticker-height) + var(--pflx-safe-bottom)) !important; padding-bottom: var(--pflx-safe-bottom); box-sizing: border-box; }
+.ptl-chip { bottom: calc(var(--ticker-height) + var(--pflx-safe-bottom) + 14px) !important; }
+#dc-qc-drawer { top: var(--pflx-safe-top) !important; }
+
+@media (max-width: 640px) {
+  /* two-row toolbar: account + host tools on top, every app icon on its own full-width row underneath */
+  :root { --toolbar-height: calc(112px + var(--pflx-safe-top)); }
+  .toolbar { flex-wrap: wrap !important; align-content: center !important; row-gap: 4px; padding-left: max(8px, env(safe-area-inset-left)) !important; padding-right: max(8px, env(safe-area-inset-right)) !important; }
+  .toolbar > * { height: 48px; }
+  .toolbar .toolbar-logo-section { display: none !important; }
+  .toolbar .toolbar-status { display: flex !important; flex: 1 1 0 !important; min-width: 0 !important; overflow: hidden; gap: 6px !important; }
+  .toolbar .toolbar-status .status-item { min-width: 0 !important; padding: 3px 6px !important; }
+  .toolbar .toolbar-host-tools { flex: 0 1 auto !important; }
+  .toolbar .toolbar-nav { order: 20; flex: 1 0 100% !important; max-width: 100% !important; min-width: 0 !important; justify-content: space-between; gap: 2px !important;
+    margin: 0 !important; padding: 0 0 2px !important; border-right: 0 !important; border-top: 1px solid rgba(0,240,255,0.12); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; height: 52px; align-items: center; }
+  .toolbar .toolbar-nav::-webkit-scrollbar { display: none; }
+  .toolbar .nav-btn { width: 40px !important; height: 40px !important; flex: 0 0 auto; }
+  .toolbar .nav-btn img { width: 26px !important; height: 26px !important; }
+  /* side panels take the whole phone width and start below the clock */
+  #dc-qc-drawer { width: 100vw !important; right: -105vw; }
+  #dc-qc-drawer.open { right: 0 !important; }
+  /* Live Theater: a compact "LIVE ▶" pill so it no longer covers chat boxes and buttons */
+  .ptl-chip { left: 12px !important; padding: 9px 14px !important; gap: 8px !important; max-width: calc(100vw - 110px) !important; }
+  .ptl-chip em { display: none !important; }
+  .ptl-chip b { font-size: 12px !important; }
+  /* X-Bot button a little smaller on phones */
+  #pflx-dock-fab { width: 54px !important; height: 54px !important; }
+  #pflx-dock-fab img { max-width: 34px; max-height: 34px; }
+}
+/* phones in landscape: same compact header the 768px rule gives tablets, so the profile menu isn't pushed off the right edge */
+@media (max-width: 1024px) and (max-height: 520px) {
+  .toolbar .toolbar-branding, .toolbar .toolbar-profile .profile-info { display: none !important; }
+  .toolbar .toolbar-logo-section { padding-right: 4px !important; margin-right: 4px !important; }
+}
+</style>
 <!-- PFLX game controllers (PS5, Backbone, Xbox): d-pad/stick moves a highlight, ✕/A selects, ○/B goes back -->
 <script src="/public/pflx-gamepad.js" defer></script>
 </body>
