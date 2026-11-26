@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 299;
+      window.PFLX_PATCH   = 300;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -100,7 +100,7 @@
           }
         });
       };
-      window.PFLX_BUILD   = '2026.10';
+      window.PFLX_BUILD   = '2026.11';
       // v201 -- official PFLX loading-screen music (all users, all apps).
       window.PFLX_OFFICIAL_LOADING_TRACK = {
         id: 'lib-loop_calm_8bar_orbit_drift_129bpm',
@@ -92765,5 +92765,332 @@ window.PFLX_GOOGLE_CLIENT_ID = window.PFLX_GOOGLE_CLIENT_ID || '276938884976-48s
 </style>
 <!-- PFLX game controllers (PS5, Backbone, Xbox): d-pad/stick moves a highlight, ✕/A selects, ○/B goes back -->
 <script src="/public/pflx-gamepad.js" defer></script>
+<script>
+/* ═══ PATCH PLATFORM v300 -- Gimkit import (game results from the 'Game Results → PFLX' Chrome extension: Gimkit, Blooket) ═══
+   The extension posts { type:'PFLX_GAME_IMPORT', version:1, exportId, summary } to this
+   page (same window, same origin only). When a host is signed in, this shows an import screen:
+   match each in-game name to a PFLX player, set XC, then queue PENDING X-Tracker reward
+   requests (type 'xc'). Nothing pays until the host approves them on the Approvals card,
+   which uses the existing pflxApproveSubmission → PflxDataBus.award path (no email for XC).
+   Writes use read-merge-write on app_data 'pflx_mc_reward_requests' (persistence guardrail). */
+(function () {
+  'use strict';
+  if (window.__pflxGimkitImport) return;
+  window.__pflxGimkitImport = true;
+
+  var MSG = 'PFLX_GAME_IMPORT';
+  var ACK = 'PFLX_GAME_IMPORT_ACK';
+  var KEY = 'pflx_mc_reward_requests';
+  var waiting = null;   // export received while no host was signed in yet
+  var shownId = null;
+
+  /* ── name matching (same as gimkit-pflx-export/src/name-match.js) ── */
+  function norm(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function splitGimkit(raw) {
+    var nick = '';
+    var m = String(raw || '').match(/\(([^)]*)\)/);
+    if (m) nick = norm(m[1]);
+    var rest = norm(String(raw || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(Boolean);
+    return { first: rest[0] || '', last: rest.length > 1 ? rest[rest.length - 1] : '', nick: nick.split(' ')[0] || '', full: norm(raw) };
+  }
+  function playerNames(p) {
+    var full = norm(p.name || '');
+    var t = full.split(' ').filter(Boolean);
+    return { first: t[0] || '', all: t, full: full, brand: norm(p.brand || p.brandName) };
+  }
+  function score(g, pn) {
+    if (!pn.full && !pn.brand) return 0;
+    if (pn.brand && (g.full === pn.brand || g.first === pn.brand)) return 95;
+    if (g.full && g.full === pn.full) return 100;
+    var firstHit = g.first && pn.all.indexOf(g.first) !== -1;
+    var nickHit = g.nick && pn.all.indexOf(g.nick) !== -1;
+    var l = !g.last ? null : pn.all.slice(1).some(function (tok) { return tok.indexOf(g.last) === 0; });
+    if ((firstHit || nickHit) && l === true) return firstHit ? 90 : 85;
+    if ((firstHit || nickHit) && l === null) return 70;
+    if ((firstHit || nickHit) && l === false) return 30;
+    return 0;
+  }
+  function matchName(displayName, players) {
+    var g = splitGimkit(displayName);
+    var scored = players.map(function (p) { return { id: p.id, score: score(g, playerNames(p)) }; })
+      .filter(function (x) { return x.score >= 30; })
+      .sort(function (a, b) { return b.score - a.score; });
+    var best = scored[0];
+    var tie = scored[1] && best && scored[1].score === best.score;
+    if (best && best.score >= 85 && !tie) return { playerId: best.id, confidence: 'exact' };
+    if (best && best.score >= 70 && !tie) return { playerId: best.id, confidence: 'likely' };
+    return { playerId: null, confidence: 'none' };
+  }
+
+  /* ── helpers ── */
+  function isHost() {
+    try {
+      if (typeof window.pflxIsHost === 'function' && window.pflxIsHost()) return true;
+      var s = window.activeSession;
+      return !!(s && typeof window.pflxIsHostRole === 'function' && window.pflxIsHostRole(s.role));
+    } catch (e) { return false; }
+  }
+  function roster() {
+    var list = [];
+    try { if (typeof PLAYERS !== 'undefined' && Array.isArray(PLAYERS)) list = PLAYERS; } catch (e) {}
+    var seen = {};
+    return list.filter(function (p) {
+      if (!p || !p.id || seen[p.id]) return false;
+      seen[p.id] = 1;
+      var role = String(p.role || 'player').toLowerCase();
+      return role === 'player';
+    }).sort(function (a, b) { return String(a.name || a.brand).localeCompare(String(b.name || b.brand)); });
+  }
+  function toast(msg, type) { try { if (typeof pflxToast === 'function') pflxToast(msg, type); } catch (e) {} }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'style') n.style.cssText = attrs[k];
+      else if (k === 'text') n.textContent = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+  function int(v, lo, hi) { v = Math.round(Number(v) || 0); return Math.max(lo, Math.min(hi, v)); }
+  function clip(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) : s; }
+
+  function validSummary(s) {
+    return s && s.schema === 'pflx-game-results/1' && (s.source === 'gimkit' || s.source === 'blooket') && typeof s.gameTitle === 'string' && (s.sourceLabel === 'Gimkit' || s.sourceLabel === 'Blooket') &&
+      Array.isArray(s.students) && s.students.length > 0 && s.students.length <= 500 &&
+      Array.isArray(s.questions) && s.questions.length <= 500 &&
+      s.students.every(function (st) {
+        return st && typeof st.displayName === 'string' &&
+          [st.correct, st.incorrect, st.accuracy].every(function (n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 100000; });
+      });
+  }
+
+  /* ── persistence: read-merge-write, dedupe by id ── */
+  function mergeQueues(local, cloud) {
+    var byId = {};
+    (local || []).forEach(function (r) { if (r && r.id) byId[r.id] = r; });
+    (cloud || []).forEach(function (r) {
+      if (!r || !r.id) return;
+      var cur = byId[r.id];
+      if (!cur || (cur.status === 'pending' && r.status !== 'pending')) byId[r.id] = r;
+    });
+    return Object.keys(byId).map(function (k) { return byId[k]; })
+      .sort(function (a, b) { return new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0); });
+  }
+  function loadLocal() {
+    try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function queueRequests(newItems) {
+    var sb = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
+    var cloudRead = sb
+      ? sb.from('app_data').select('data').eq('key', KEY).maybeSingle().then(function (res) {
+          if (res && res.error) throw res.error;
+          return (res && res.data && Array.isArray(res.data.data)) ? res.data.data : [];
+        })
+      : Promise.reject(new Error('PFLX cloud is not connected'));
+    return cloudRead.then(function (cloud) {
+      var merged = mergeQueues(loadLocal(), cloud);
+      var have = {};
+      merged.forEach(function (r) { have[r.id] = 1; });
+      var added = newItems.filter(function (r) { return !have[r.id]; });
+      var skipped = newItems.length - added.length;
+      // Keep every pending item; trim only the oldest resolved ones past 500.
+      var all = added.concat(merged);
+      var pending = all.filter(function (r) { return r.status === 'pending'; });
+      var resolved = all.filter(function (r) { return r.status !== 'pending'; });
+      var out = pending.concat(resolved.slice(0, Math.max(0, 500 - pending.length)))
+        .sort(function (a, b) { return new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0); });
+      localStorage.setItem(KEY, JSON.stringify(out));
+      return sb.from('app_data').upsert({ key: KEY, data: out, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        .then(function (res) {
+          if (res && res.error) throw res.error;
+          return { added: added.length, skipped: skipped };
+        });
+    });
+  }
+
+  /* ── import screen ── */
+  function show(exp) {
+    var s = exp.summary;
+    var players = roster();
+    var byId = {};
+    players.forEach(function (p) { byId[p.id] = p; });
+    var playedLabel = s.playedAt ? new Date(s.playedAt).toLocaleString() : '';
+    var dateKey = (s.playedAt || '').slice(0, 10);
+
+    var btn = 'padding:10px 20px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;';
+    var input = 'width:64px;padding:5px 6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:6px;color:#e0e6ff;font:inherit;';
+    var perCorrect = el('input', { type: 'number', min: '0', max: '1000', value: '10', style: input, 'aria-label': 'XC per correct answer' });
+    var participation = el('input', { type: 'number', min: '0', max: '5000', value: '0', style: input, 'aria-label': 'XC for taking part' });
+    var cap = el('input', { type: 'number', min: '0', max: '100000', value: '500', style: input, 'aria-label': 'Most XC per student' });
+
+    var rows = s.students.map(function (st) {
+      var m = matchName(st.displayName, players);
+      var sel = el('select', { style: 'max-width:230px;padding:5px;background:#0d1117;color:#e0e6ff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;font:inherit;', 'aria-label': 'PFLX player for ' + st.displayName });
+      sel.appendChild(el('option', { value: '', text: '— not matched —' }));
+      players.forEach(function (p) {
+        var o = el('option', { value: p.id, text: (p.name || '?') + '  ·  @' + (p.brand || p.brandName || '') });
+        if (p.id === m.playerId) o.selected = true;
+        sel.appendChild(o);
+      });
+      var tag = el('span', { style: 'font-size:10px;margin-left:6px;color:' + (m.confidence === 'exact' ? '#22c55e' : m.confidence === 'likely' ? '#f5c842' : '#ef4444'),
+        text: m.confidence === 'exact' ? 'match' : m.confidence === 'likely' ? 'check' : 'pick' });
+      var inc = el('input', { type: 'checkbox', 'aria-label': 'Include ' + st.displayName, style: 'accent-color:#22c55e;width:16px;height:16px;' });
+      inc.checked = !!m.playerId;
+      var xc = el('input', { type: 'number', min: '0', max: '100000', style: input, 'aria-label': 'XC for ' + st.displayName });
+      var row = { st: st, sel: sel, inc: inc, xc: xc, edited: false };
+      xc.addEventListener('input', function () { row.edited = true; refresh(); });
+      sel.addEventListener('change', function () { inc.checked = !!sel.value; tag.textContent = sel.value ? 'set' : 'pick'; tag.style.color = sel.value ? '#00d4ff' : '#ef4444'; refresh(); });
+      inc.addEventListener('change', refresh);
+      var td = 'padding:6px 8px;border-bottom:1px solid rgba(255,255,255,0.06);';
+      row.tr = el('tr', null, [
+        el('td', { style: td }, [inc]),
+        el('td', { style: td + 'color:#e0e6ff;', text: st.displayName }),
+        el('td', { style: td }, [sel, tag]),
+        el('td', { style: td + 'text-align:right;', text: st.correct + ' / ' + st.answered }),
+        el('td', { style: td + 'text-align:right;', text: st.accuracy + '%' }),
+        el('td', { style: td + 'text-align:right;' }, [xc])
+      ]);
+      return row;
+    });
+
+    var summaryLine = el('div', { style: 'font-size:12px;color:rgba(255,255,255,0.6);', role: 'status' });
+    var confirm = el('button', { type: 'button', style: btn + 'background:linear-gradient(135deg,#22c55e,#16a34a);border:none;color:#fff;' });
+
+    function computeXc(st) {
+      var v = int(perCorrect.value, 0, 1000) * st.correct + (st.answered > 0 ? int(participation.value, 0, 5000) : 0);
+      return Math.min(v, int(cap.value, 0, 100000));
+    }
+    function chosen() {
+      var used = {};
+      return rows.filter(function (r) { return r.inc.checked && r.sel.value; }).map(function (r) {
+        var dup = used[r.sel.value]; used[r.sel.value] = 1;
+        return { row: r, dup: !!dup, xc: int(r.xc.value, 0, 100000) };
+      });
+    }
+    function refresh() {
+      rows.forEach(function (r) { if (!r.edited) r.xc.value = computeXc(r.st); });
+      var c = chosen();
+      var dups = c.filter(function (x) { return x.dup; }).length;
+      var total = c.reduce(function (a, x) { return a + x.xc; }, 0);
+      var unmatched = rows.filter(function (r) { return !r.sel.value; }).length;
+      summaryLine.textContent = c.length + ' award' + (c.length === 1 ? '' : 's') + ' · ' + total.toLocaleString() + ' XC total' +
+        (unmatched ? ' · ' + unmatched + ' not matched (skipped)' : '') + (dups ? ' · ⚠ the same player is picked twice' : '');
+      confirm.textContent = 'Send ' + c.length + ' to Approvals';
+      confirm.disabled = !c.length || dups > 0;
+      confirm.style.opacity = confirm.disabled ? '0.4' : '1';
+    }
+    [perCorrect, participation, cap].forEach(function (i) { i.addEventListener('input', refresh); });
+
+    // Hardest questions (lowest accuracy) — the per-question findings from the report.
+    var hard = s.questions.filter(function (q) { return q.correct + q.incorrect > 0; })
+      .sort(function (a, b) { return a.accuracy - b.accuracy; }).slice(0, 8);
+    var findings = el('details', { style: 'margin:12px 0;font-size:12px;color:rgba(255,255,255,0.7);' }, [
+      el('summary', { style: 'cursor:pointer;color:#00d4ff;', text: 'Questions students found hardest (' + s.questionCount + ' questions, ' + s.totals.accuracy + '% overall)' }),
+      el('ol', { style: 'margin:8px 0 0 18px;padding:0;line-height:1.6;' }, hard.map(function (q) {
+        return el('li', { text: q.accuracy + '% — ' + q.text });
+      }))
+    ]);
+
+    var overlay = el('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Import ' + s.sourceLabel + ' results',
+      style: 'position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;' });
+    function close() { overlay.remove(); document.removeEventListener('keydown', onKey); shownId = null; }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+
+    var cancel = el('button', { type: 'button', text: 'Cancel', style: btn + 'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.6);' });
+    cancel.addEventListener('click', close);
+
+    confirm.addEventListener('click', function () {
+      var c = chosen();
+      if (!c.length || !isHost()) return;
+      var now = new Date().toISOString();
+      var items = c.filter(function (x) { return x.xc > 0; }).map(function (x) {
+        var st = x.row.st, p = byId[x.row.sel.value] || {};
+        return {
+          id: (s.source === 'blooket' ? 'bk-' : 'gk-') + clip(s.reportId || dateKey, 40) + '-' + p.id,
+          playerId: p.id,
+          brand: p.brand || p.brandName || '',
+          type: 'xc',
+          amount: x.xc,
+          description: clip(s.sourceLabel + ' · ' + s.gameTitle + (dateKey ? ' (' + dateKey + ')' : '') + ': ' + st.correct + ' correct, ' +
+            st.incorrect + ' wrong, ' + st.accuracy + '% accuracy · #' + st.rank + ' of ' + s.students.length, 240),
+          status: 'pending',
+          submittedAt: now,
+          source: s.source,
+          game: { reportId: clip(s.reportId, 40), gameTitle: clip(s.gameTitle, 120), playedAt: s.playedAt || '',
+            correct: st.correct, incorrect: st.incorrect, accuracy: st.accuracy, rank: st.rank, of: s.students.length }
+        };
+      });
+      if (!items.length) { toast('Every selected award is 0 XC — nothing to send.', 'error'); return; }
+      confirm.disabled = true; confirm.textContent = 'Sending…';
+      queueRequests(items).then(function (res) {
+        try { if (typeof renderApprovalsCard === 'function') renderApprovalsCard(); } catch (e) {}
+        toast(res.added + ' ' + s.sourceLabel + ' award' + (res.added === 1 ? '' : 's') + ' waiting in Approvals' +
+          (res.skipped ? ' (' + res.skipped + ' already sent before, skipped)' : ''), 'success');
+        close();
+      }, function (err) {
+        console.warn('[gimkit-import] save failed', err);
+        toast('Could not save to PFLX cloud. Nothing was queued; try again.', 'error');
+        confirm.disabled = false; refresh();
+      });
+    });
+
+    var th = 'text-align:left;padding:6px 8px;font-size:11px;color:rgba(255,255,255,0.45);font-weight:600;border-bottom:1px solid rgba(255,255,255,0.12);';
+    var panel = el('div', { style: 'background:#0d1117;border:1px solid rgba(0,212,255,0.3);border-radius:16px;max-width:880px;width:100%;max-height:90vh;overflow:auto;padding:22px 24px;color:#e0e6ff;font-family:Jura,system-ui,sans-serif;font-size:13px;' }, [
+      el('div', { style: "font-family:Orbitron,sans-serif;font-size:16px;color:#00d4ff;letter-spacing:0.04em;margin-bottom:4px;", text: '📥 IMPORT ' + s.sourceLabel.toUpperCase() + ' RESULTS' }),
+      el('div', { style: 'font-size:14px;font-weight:700;', text: s.gameTitle }),
+      el('div', { style: 'font-size:12px;color:rgba(255,255,255,0.45);margin-bottom:12px;', text: (playedLabel ? playedLabel + ' · ' : '') + s.students.length + ' students' }),
+      el('div', { style: 'display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:10px;margin-bottom:10px;' }, [
+        el('label', null, [document.createTextNode('XC per correct answer '), perCorrect]),
+        el('label', null, [document.createTextNode('+ XC for taking part '), participation]),
+        el('label', null, [document.createTextNode('Most XC per student '), cap])
+      ]),
+      findings,
+      el('table', { style: 'width:100%;border-collapse:collapse;' }, [
+        el('thead', null, [el('tr', null, ['', s.sourceLabel + ' name', 'PFLX player', 'Correct', 'Accuracy', 'XC'].map(function (h, i) {
+          return el('th', { scope: 'col', style: th + (i >= 3 ? 'text-align:right;' : ''), text: h });
+        }))]),
+        el('tbody', null, rows.map(function (r) { return r.tr; }))
+      ]),
+      el('p', { style: 'font-size:11px;color:rgba(255,255,255,0.45);margin:12px 0;', text: 'Each award goes to the Approvals card as a pending XC request. No XC is paid until you approve it there. Sending the same game twice skips students already sent.' }),
+      el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;' }, [
+        summaryLine, el('div', { style: 'display:flex;gap:8px;' }, [cancel, confirm])
+      ])
+    ]);
+    overlay.appendChild(panel);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    document.body.appendChild(overlay);
+    refresh();
+    perCorrect.focus();
+  }
+
+  function tryShow() {
+    if (!waiting || !isHost() || !document.body) return;
+    var exp = waiting;
+    waiting = null;
+    window.postMessage({ type: ACK, exportId: exp.exportId }, location.origin);
+    if (shownId === exp.exportId) return;
+    shownId = exp.exportId;
+    show(exp);
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (ev.source !== window || ev.origin !== location.origin) return;
+    var d = ev.data;
+    if (!d || d.type !== MSG || d.version !== 1 || typeof d.exportId !== 'string' || d.exportId.length > 64) return;
+    if (d.exportId === shownId) { window.postMessage({ type: ACK, exportId: d.exportId }, location.origin); return; }
+    if (!validSummary(d.summary)) { console.warn('[gimkit-import] ignored a malformed export'); return; }
+    waiting = { exportId: d.exportId, summary: d.summary };
+    tryShow(); // if no host is signed in yet, the interval below picks it up after sign-in
+  });
+  setInterval(tryShow, 1500);
+})();
+/* ═══ /PATCH PLATFORM v300 ═══ */
+
+</script>
 </body>
 </html>
