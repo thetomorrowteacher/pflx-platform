@@ -1,0 +1,30 @@
+// v302 -- older skins on the Hero Tech layer + per-skin motion and sound (skin FX)
+const fs = require('fs');
+const path = require('path');
+const file = process.argv[2] || path.join(__dirname, 'preview.html');
+const src = fs.readFileSync(file, 'utf8');
+let pass = 0, fail = 0;
+function ok(c, m) { if (c) { pass++; console.log('PASS: ' + m); } else { fail++; console.log('FAIL: ' + m); } }
+ok(+(/window\.PFLX_PATCH\s*=\s*(\d+)/.exec(src) || [0, 0])[1] >= 302, 'PFLX_PATCH >= 302');
+ok(src.includes("[window.PFLX_HT_EXTRA].concat(window.PFLX_HT_EXTRAS || [])"), 'hero-tech engine reads PFLX_HT_EXTRAS');
+const order = ['pflx-v302-skins-A-js', 'pflx-v302-skins-D-js', 'pflx-v301-herotech-js'].map(id => src.indexOf('id="' + id + '"'));
+ok(order.every(i => i > 0) && order[0] < order[2] && order[1] < order[2], 'v302 registrars load before the hero-tech engine');
+const skins = Object.keys(eval('(' + /var PFLX_SKINS = (\{[\s\S]*?\n\s*\});/.exec(src)[1] + ')'));
+const older = ['corporate','bloomberg','allblack','mechanical','steampunk','retrofuturistic','afrofuturistic','cyberpunk','neonpulse','vaporwave','voidwalker','vadervoid','nintendored','metroidprime','splatoon','ps1classic','ps5cosmic','bloodborne','collage','frutigeraero','solarpunk','wackypromo','dorfic'];
+older.forEach(s => ok(new RegExp('B\\.' + s + '\\s*=\\s*function').test(src), 'scene builder for ' + s));
+const fx = eval('(' + /var FX = (\{[\s\S]*?\n\s*\});/.exec(src)[1] + ')');
+skins.filter(s => s !== 'default').forEach(s => ok(Array.isArray(fx[s]) && fx[s].length === 5, 'FX profile for ' + s));
+ok(!fx['default'], 'default skin has no FX profile (keeps locked sounds + original motion)');
+const fams = new Set(Object.values(fx).map(p => p[0]));
+['glide','glitch','mech','pixel','scan','pop','drift'].forEach(f => { ok(fams.has(f), 'family used: ' + f); ok(src.includes('[data-pflx-motion="' + f + '"]'), 'CSS for family ' + f); });
+const lib = path.join(__dirname, 'public/sounds/pflx-library');
+const CAT = { click: '01_UI_Clicks', blip: '02_UI_Blips', glitch: '03_Glitch_Data_Pulses', transition: '07_Transitions_Swells', riser: '05_Risers', powerdown: '06_Power_Downs' };
+const ids = new Set(); Object.values(fx).forEach(p => p.slice(1).forEach(i => ids.add(i)));
+let missing = [...ids].filter(i => !fs.existsSync(path.join(lib, CAT[i.split('_')[0]], i + '.mp3')));
+ok(missing.length === 0, 'all ' + ids.size + ' skin FX clips exist in the library' + (missing.length ? ' (missing ' + missing.join(',') + ')' : ''));
+ok(src.includes("((window.PFLX_UI_SFX_GAIN || {})[name] || 1)"), 'UI SFX honours per-skin gain');
+ok(src.includes("pflxUiSfxPlay('tab', 0.4)"), 'navigation plays the tab sound when a skin has one');
+ok(/@media \(prefers-reduced-motion: reduce\)[\s\S]{0,200}data-pflx-motion/.test(src), 'reduced motion switches skin FX off');
+ok(src.includes('.pflx-warpfx { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;'), 'warp overlay never takes clicks');
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
