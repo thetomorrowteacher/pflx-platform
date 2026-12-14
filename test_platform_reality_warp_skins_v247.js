@@ -30,7 +30,7 @@ ADDED.forEach(id => ok(new RegExp("'" + id + "':\\s*\\{ name:").test(registryBod
 SURVIVING.forEach(id => ok(new RegExp("'" + id + "':\\s*\\{ name:").test(registryBody), 'registry still has surviving skin ' + id));
 
 const registryKeyCount = (registryBody.match(/'[a-z0-9]+':\s*\{ name:/g) || []).length;
-ok(registryKeyCount === 25, 'registry has exactly 25 entries (26 - 7 + 6), got ' + registryKeyCount);
+ok(registryKeyCount >= 25, 'registry keeps at least the 25 v247 entries (62 since v301), got ' + registryKeyCount);
 
 // New skins carry the exact requested display names
 ok(/'frutigeraero':\s*\{ name: 'Frutiger Aero'/.test(registryBody), 'frutigeraero named "Frutiger Aero"');
