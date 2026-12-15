@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 306;
+      window.PFLX_PATCH   = 307;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -103395,6 +103395,7 @@ window.PFLX_HT_EXTRA = function (H) {
 .xr-app-h { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
 .xr-app-s { font-size: 10.5px; color: rgba(230,236,255,.55); margin: -2px 0 6px; }
 .xr-empty { font-size: 11px; color: rgba(230,236,255,.5); }
+.xr-grp { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: rgba(0,240,255,.6); margin: 8px 0 4px; } /* v307 */
 #pflx-xr-orb { position: fixed; right: 18px; bottom: 18px; z-index: 2147482650; width: 48px; height: 48px; border-radius: 50%; display: none; cursor: pointer;
   border: 1px solid rgba(0,240,255,.6); background: radial-gradient(circle at 35% 30%, #7ff8ff, #00a8c0 55%, #012 100%); color: #021018;
   font-family: 'Audiowide', sans-serif; font-size: 20px; box-shadow: 0 0 20px -4px rgba(0,240,255,.8); }
@@ -103442,7 +103443,7 @@ window.PFLX_HT_EXTRA = function (H) {
     // TTT Prototype Suite (open inside Universal Command, connected over the bridge)
     { id: 'trellis', name: 'Trellis', icon: '\u{1F33F}', kind: 'suite', url: 'https://thetomorrowteacher.github.io/trellis-beta/', line: 'Curriculum and professional development', c: '#4ade80' },
     { id: 'nexus-studio', name: 'Nexus Studio', icon: '\u{1F3AC}', kind: 'suite', url: 'https://thetomorrowteacher.github.io/nexus-studio-beta/', line: 'Digital media production studio', c: '#38bdf8' },
-    { id: 'helm', name: 'Helm', icon: '⚓', kind: 'suite', url: 'https://thetomorrowteacher.github.io/tttps-hub/helm/', line: 'Learning console for live classes', c: '#f8fafc' },
+    { id: 'helm', name: 'Helm', icon: '⚓', kind: 'suite', url: 'https://thetomorrowteacher.github.io/tttps-hub/helm/', line: 'Learning console for live classes', c: '#f8fafc', pflxSignIn: true },
     // MORPHEUS lives in a Claude artifact for now, and Claude pages can't be embedded: it opens in its own window
     { id: 'morpheus', name: 'MORPHEUS', icon: '\u{1F9E0}', kind: 'window', url: 'https://claude.ai/artifact/24sRoACkGQS6WzjqNnPVAA', line: 'Second brain: voice notes to tasks, projects, hours', c: '#2dd4bf' }
   ];
@@ -103492,7 +103493,15 @@ window.PFLX_HT_EXTRA = function (H) {
     var id = Object.keys(live).filter(function (k) { return live[k].frame && live[k].frame.contentWindow === ev.source; })[0];
     if (!id || ev.origin !== originOf(byId[id].url)) return; // only the frame we opened, from its own origin
     var s = live[id];
-    if (d.type === 'pflx_os_ready') { s.connected = true; s.controls = cleanControls(d.controls); render(); }
+    if (d.type === 'pflx_os_ready') {
+      s.connected = true; s.controls = cleanControls(d.controls); render();
+      // PATCH PLATFORM v307 -- sign-in handoff: an app that takes a PFLX sign-in pass (Helm) and says nobody is
+      // signed in gets the Master Host's own pass, once per load, only to that frame's exact origin.
+      if (d.signedIn === false && byId[id].pflxSignIn && !s.passSent && isMaster()) {
+        var pass = ''; try { pass = window.pflxAuth && window.pflxAuth.token ? window.pflxAuth.token() : ''; } catch (e) {}
+        if (pass) { s.passSent = true; post(id, { type: 'pflx_os_signin', pass: pass }); }
+      }
+    }
     else if (d.type === 'pflx_os_status') { s.status = String(d.text || '').slice(0, 120); renderRemote(); }
   });
 
@@ -103656,12 +103665,23 @@ window.PFLX_HT_EXTRA = function (H) {
         h('button', { class: 'xr-b', type: 'button', text: 'Show', onclick: function () { openDashboard(); show(id); focusMain(); } }),
         h('button', { class: 'xr-b', type: 'button', text: 'Reload', onclick: function () { reload(id); } })
       ];
-      s.controls.forEach(function (c) { row.push(h('button', { class: 'xr-b', type: 'button', text: c.label, title: c.group || '', onclick: function () { command(id, c.id); } })); });
-      box.appendChild(h('div', { class: 'xr-app' }, [
+      // PATCH PLATFORM v307 -- the app's own controls, in its groups (Class screen, Scenes, Timer...)
+      var groups = [], byGroup = {};
+      s.controls.forEach(function (c) {
+        var g = c.group || 'Controls';
+        if (!byGroup[g]) { byGroup[g] = []; groups.push(g); }
+        byGroup[g].push(h('button', { class: 'xr-b', type: 'button', text: c.label, onclick: function () { command(id, c.id); } }));
+      });
+      var kids = [
         h('div', { class: 'xr-app-h' }, [h('span', { class: 'uc-dot ' + (s.connected ? 'on' : 'wait') }), a.icon + ' ' + a.name]),
-        s.status ? h('div', { class: 'xr-app-s', text: s.status }) : (s.connected && !s.controls.length ? h('div', { class: 'xr-app-s', text: 'Connected. Its own remote controls arrive in a later update.' }) : null),
+        s.status ? h('div', { class: 'xr-app-s', text: s.status }) : (s.connected && !s.controls.length ? h('div', { class: 'xr-app-s', text: 'Connected. Its buttons show up once it has finished loading or you have signed in.' }) : (!s.connected ? h('div', { class: 'xr-app-s', text: 'Connecting\u2026' }) : null)),
         h('div', { class: 'xr-row' }, row)
-      ]));
+      ];
+      groups.forEach(function (g) {
+        kids.push(h('div', { class: 'xr-grp', text: g }));
+        kids.push(h('div', { class: 'xr-row' }, byGroup[g]));
+      });
+      box.appendChild(h('div', { class: 'xr-app' }, kids));
     });
     xrBody.appendChild(box);
   }
