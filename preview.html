@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 307;
+      window.PFLX_PATCH   = 308;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -85,6 +85,8 @@
           claimVerify: function (email, code) { return call({ action: 'claimVerify', email: String(email || ''), code: String(code || '') }); },
           claim: function (ticket, newPin) { return call({ action: 'claim', ticket: String(ticket || ''), newPin: String(newPin || '') }).then(function (r) { if (r && r.ok) save(r); return r || { ok: false }; }); },
           register: function (o) { o = o || {}; return call({ action: 'register', brand: String(o.brand || ''), name: String(o.name || ''), email: String(o.email || ''), pin: String(o.pin || '') }).then(function (r) { if (r && r.ok) save(r); return r || { ok: false }; }); },
+          // v308 -- a pass handed over by the TTT Prototype Suite sign-in (ttt-sso hand-off); same format as login().
+          adopt: function (r) { if (r && r.token && r.player && r.player.id) save(r); },
           token: function () { var c = cur(); return c ? c.token : ''; },
           current: cur,
           clear: function () { try { localStorage.removeItem(TK); } catch (e) {} }
@@ -80207,7 +80209,27 @@ RESPONSE RULES:
                 }
             } catch (e) { console.warn('[identity] auto-login failed', e); }
         }
-        function scheduleAutoLogin() { setTimeout(tryAutoLogin, 60); }
+        // v308 -- TTT Prototype Suite single sign-on. The suite hub and the Chrome tray open PFLX with
+        // #ttt=<one-time code>. ttt-sso swaps the code for a PFLX pass for the player linked to that school
+        // account (linked once, with brand name + PIN, in Nexus Studio). No PIN passes through here.
+        // Not linked yet, expired or offline: the normal login screen shows, as before.
+        function pflxSuiteHandoff() {
+            var m = /(^#|&)ttt=([0-9a-f]{32})(&|$)/.exec(location.hash || '');
+            if (!m) return false;
+            try { history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/(^#|&)ttt=[0-9a-f]{32}/, '$1').replace(/&$/, '').replace(/^#&/, '#').replace(/^#$/, '')); } catch (e) {}
+            fetch((window.PFLX_SUPABASE_URL || '') + '/functions/v1/ttt-sso/v1/redeem', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: m[2], as: 'pflx' })
+            }).then(function (r) { return r.json().catch(function () { return {}; }); }, function () { return {}; }).then(function (j) {
+                var p = j && j.pflx && j.pflx.player;
+                if (!p || !j.pflx.token || !window.pflxAuth) { tryAutoLogin(); return; }
+                window.pflxAuth.adopt({ token: j.pflx.token, player: { id: p.id, brand: p.brand, role: p.host ? 'host' : 'player' } });
+                var brand = (typeof window.pflxResolveBrandKey === 'function') ? window.pflxResolveBrandKey(p.brand) : p.brand;
+                console.info('[ttt-sso] signed in from the suite as', brand);
+                if (typeof loginUser === 'function') loginUser(brand); else tryAutoLogin();
+            }).catch(function (e) { console.warn('[ttt-sso] hand-off failed', e); tryAutoLogin(); });
+            return true;
+        }
+        function scheduleAutoLogin() { setTimeout(function () { if (!pflxSuiteHandoff()) tryAutoLogin(); }, 60); }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', scheduleAutoLogin);
         } else {
