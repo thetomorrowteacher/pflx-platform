@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 304;
+      window.PFLX_PATCH   = 305;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -44863,6 +44863,58 @@ function ppRenderCheckpoints(el) {
         };
         window.mcApprovePlayerSubmission = mcApprovePlayerSubmission;
         window.mcRejectPlayerSubmission = mcRejectPlayerSubmission;
+
+        // ── PATCH PLATFORM v305 -- HELM REVIEW QUEUE (Dec 15 2026, Ennis) ──
+        // Ennis: "Mission Control and Helm really come together." Helm (the
+        // live teaching console) shows Mission Control tasks and the work
+        // players handed in, and a teacher can Approve / Send back there.
+        // Helm never writes Mission Control data itself: it queues a review
+        // in helm.mc_reviews (PFLX Supabase). A signed-in HOST tab here claims
+        // each review (helm_mc_review_claim, so two host tabs never apply the
+        // same one) and applies it with the SAME mcApprovePlayerSubmission /
+        // mcRejectPlayerSubmission a host click uses -- XC, badges, rollups,
+        // automations, emails and the cloud save all run the normal way.
+        (function () {
+            var busy = false, tab = 'console:' + Math.random().toString(36).slice(2, 8);
+            function helmToast(msg, kind) { try { if (typeof pflxToast === 'function') pflxToast('Helm · ' + msg, kind || 'info'); } catch (e) {} }
+            async function tick() {
+                if (busy || document.hidden) return;
+                if (typeof window.pflxIsHost !== 'function' || !window.pflxIsHost()) return;
+                if (!Array.isArray(mcTasks) || !mcTasks.length) return;
+                var sb = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
+                if (!sb || typeof sb.rpc !== 'function') return;
+                busy = true;
+                try {
+                    var r = await sb.rpc('helm_mc_reviews_pending');
+                    var list = (r && !r.error && Array.isArray(r.data)) ? r.data : [];
+                    for (var i = 0; i < list.length && i < 20; i++) {
+                        var it = list[i];
+                        var c = await sb.rpc('helm_mc_review_claim', { p_id: it.id, p_by: tab });
+                        if (!c || c.error || c.data !== true) continue;
+                        var state = 'done', res = '';
+                        try {
+                            var task = mcTasks.find(function (t) { return t && t.id === it.taskId; });
+                            var sub = task ? _mcFindPlayerSub(task, it.playerId) : null;
+                            if (!task || !sub) { state = 'skipped'; res = 'not found in Mission Control'; }
+                            else if (it.action === 'approve') {
+                                if (sub.status === 'approved') { state = 'skipped'; res = 'already approved'; }
+                                else { mcApprovePlayerSubmission(it.taskId, it.playerId); res = 'approved'; if (sub.status !== 'approved') { state = 'failed'; res = 'not approved'; } }
+                            } else {
+                                if (sub.status === 'rejected') { state = 'skipped'; res = 'already sent back'; }
+                                else { mcRejectPlayerSubmission(it.taskId, it.playerId, String(it.note || '').slice(0, 500) || 'Sent back from Helm'); res = 'sent back'; }
+                            }
+                        } catch (eApply) { state = 'failed'; res = String((eApply && eApply.message) || eApply).slice(0, 150); }
+                        try { await sb.rpc('helm_mc_review_done', { p_id: it.id, p_state: state, p_result: res }); } catch (e) {}
+                        if (state === 'done') helmToast((it.action === 'approve' ? 'Approved' : 'Sent back') + ' from Helm', 'success');
+                        else if (state === 'failed') helmToast('A review from Helm could not be applied: ' + res, 'warning');
+                    }
+                } catch (e) { console.warn('[helm reviews]', e); }
+                finally { busy = false; }
+            }
+            window.pflxHelmReviewTick = tick;
+            setTimeout(tick, 8000);
+            setInterval(tick, 20000);
+        })();
 
         function mcApproveTask(index) {
             var task = mcTasks[index];
