@@ -9,7 +9,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const PASS = 'eyJwaWQiOiJ0ZXN0In0.c2lnbmF0dXJlLXRlc3Q';
 const host = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
 <script>window.__tier='master';window.activeSession={brand:'X'};window.pflxHostTier=()=>window.__tier;window.navigateTo=()=>{};window.pflxToast=()=>{};
-window.pflxAuth={token:()=>'${PASS}'};</script>${block}</body></html>`;
+window.pflxAuth={token:()=>'${PASS}'};</script><div id="pflx-dock" style="z-index:100000;position:fixed;left:20px;top:20px;width:380px;height:620px;display:flex;flex-direction:column;background:#0a1020;color:#dde"><div class="xbot-mode-tabs"><button class="xbot-mode-tab active" data-mode="chat">Chat</button><button class="xbot-mode-tab" data-mode="host" id="xbot-tab-host">Host</button><button class="xbot-mode-tab" data-mode="live" id="xbot-tab-live">Live</button><button class="xbot-mode-tab" data-mode="settings">S</button></div><div id="xbot-chat-messages">chat</div><div id="xbot-host-section" style="display:none">host</div></div><script>function switchXBotMode(m){document.querySelectorAll('.xbot-mode-tab').forEach(t=>t.classList.toggle('active',t.dataset.mode===m));document.getElementById('xbot-host-section').style.display=m==='host'?'block':'none';document.getElementById('xbot-chat-messages').style.display=m==='chat'?'block':'none';}window.pflxDock={open(){window.__dockOpen=1}};</script>${block}</body></html>`;
 const BR = '<script src="https://thetomorrowteacher.github.io/tttps-hub/pflx-os.js"></script>';
 const helm = `<!DOCTYPE html><html><body><h1>Helm</h1>
 <button id="gl-rm-next" onclick="SCR.step++;window.log.push('next')">N</button><button id="gl-rm-prev" onclick="window.log.push('prev')">B</button>

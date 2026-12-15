@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 309;
+      window.PFLX_PATCH   = 310;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -103356,7 +103356,7 @@ window.PFLX_HT_EXTRA = function (H) {
    (PFLX apps and the TTT Prototype Suite) and keeps each embedded app
    connected over the PFLX OS bridge (pflx_os messages, v1). Fixed dark
    palette so it reads in every Reality Warp skin. */
-#pflx-uc { position: fixed; inset: 0; z-index: 2147482600; display: none; flex-direction: column;
+#pflx-uc { position: fixed; inset: 0; z-index: 99990; /* v310: just under the X-Bot dock (100000), which now carries the remote */ display: none; flex-direction: column;
   background: radial-gradient(120% 80% at 50% -10%, rgba(0,240,255,.10), transparent 60%), #04060e; color: #e6ecff;
   font-family: 'Exo 2', system-ui, sans-serif; }
 #pflx-uc.is-open { display: flex; }
@@ -103399,6 +103399,9 @@ window.PFLX_HT_EXTRA = function (H) {
   flex-direction: column; border-radius: 14px; overflow: hidden; background: rgba(5,7,16,.97); border: 1px solid rgba(0,240,255,.35);
   box-shadow: 0 18px 50px -14px rgba(0,0,0,.85), 0 0 26px -10px rgba(0,240,255,.6); color: #e6ecff; font-family: 'Exo 2', system-ui, sans-serif; }
 #pflx-xr.is-open { display: flex; }
+#pflx-xr.is-embedded { position: static; width: auto; max-height: none; border-radius: 0; border: 0; box-shadow: none; background: transparent; z-index: auto; } /* v310: lives in X-Bot */
+#pflx-xr.is-embedded .xr-head { cursor: default; padding: 10px 14px 6px; border-bottom: 0; }
+#pflx-xr.is-embedded .xr-body { overflow: visible; padding: 4px 14px 16px; }
 #pflx-xr.is-popped { position: static; width: 100%; max-height: none; height: 100vh; border-radius: 0; border: 0; box-shadow: none; }
 .xr-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(0,240,255,.15); cursor: move; user-select: none; }
 #pflx-xr.is-popped .xr-head { cursor: default; }
@@ -103577,7 +103580,7 @@ window.PFLX_HT_EXTRA = function (H) {
       h('div', { class: 'uc-sp' }),
       h('button', { class: 'uc-btn', type: 'button', onclick: function () { refreshAll(); }, text: 'Refresh all' }),
       h('button', { class: 'uc-btn', type: 'button', onclick: function () { fullscreen(root); }, text: 'Full screen' }),
-      h('button', { class: 'uc-btn', type: 'button', onclick: function () { openRemote(); }, text: 'X-Bot Remote' }),
+      h('button', { class: 'uc-btn', type: 'button', onclick: function () { close(); openRemote(); }, text: 'X-Bot Command' }),
       h('button', { class: 'uc-btn', type: 'button', onclick: function () { close(); }, text: 'Back to PFLX' })
     ]);
     tabsEl = h('div', { class: 'uc-tabs', role: 'tablist' });
@@ -103677,20 +103680,65 @@ window.PFLX_HT_EXTRA = function (H) {
   var xr, xrBody, orb, popWin = null;
   function buildRemote() {
     if (xr) return;
-    xr = h('div', { id: 'pflx-xr', role: 'dialog', 'aria-label': 'X-Bot Universal Remote' });
+    // v310 (Ennis 15 Dec: "you created a new x-bot when you should have integrated the new
+    // features into the previous x-bot"): the remote now lives inside the existing X-Bot as
+    // its Command tab. No separate floating window or orb; it can still pop out of the window.
+    xr = h('div', { id: 'pflx-xr', class: 'is-embedded is-open', role: 'region', 'aria-label': 'X-Bot Command' });
     var head = h('div', { class: 'xr-head' }, [
-      h('div', { class: 'xr-logo', text: 'X' }),
-      h('div', { class: 'xr-name' }, ['X-BOT', h('small', { text: 'Universal Remote' })]),
+      h('div', { class: 'xr-name' }, ['UNIVERSAL COMMAND', h('small', { text: 'Every prototype, one remote' })]),
       h('div', { class: 'uc-sp' }),
-      h('button', { class: 'xr-b ic', type: 'button', title: 'Pop out of the window', 'aria-label': 'Pop out of the window', text: '⧉', onclick: function () { popOut(); } }),
-      h('button', { class: 'xr-b ic', type: 'button', title: 'Close', 'aria-label': 'Close remote', text: '✕', onclick: function () { closeRemote(); } })
+      h('button', { class: 'xr-b ic xr-pop', type: 'button', title: 'Pop out of the window', 'aria-label': 'Pop out of the window', text: '⧉', onclick: function () { if (popWin) dock(); else popOut(); } })
     ]);
     xrBody = h('div', { class: 'xr-body' });
     xr.appendChild(head); xr.appendChild(xrBody);
-    document.body.appendChild(xr);
-    drag(head);
-    orb = h('button', { id: 'pflx-xr-orb', type: 'button', title: 'X-Bot Universal Remote', 'aria-label': 'Open X-Bot Universal Remote', text: 'X', onclick: function () { openRemote(); } });
-    document.body.appendChild(orb);
+    mountRemote();
+  }
+  function commandSection() {
+    var sec = document.getElementById('xbot-command-section');
+    if (sec) return sec;
+    var host = document.getElementById('xbot-host-section');
+    if (!host || !host.parentNode) return null;
+    sec = document.createElement('div');
+    sec.id = 'xbot-command-section';
+    sec.style.cssText = 'flex:1;overflow-y:auto;display:none;min-height:0;';
+    host.parentNode.insertBefore(sec, host);
+    return sec;
+  }
+  function commandTab() {
+    var t = document.getElementById('xbot-tab-command');
+    if (t) return t;
+    var bar = document.querySelector('.xbot-mode-tabs'); if (!bar) return null;
+    t = document.createElement('button');
+    t.className = 'xbot-mode-tab'; t.dataset.mode = 'command'; t.id = 'xbot-tab-command'; t.type = 'button';
+    t.textContent = '\u2318 Command'; t.title = 'Universal Command: open and control every prototype';
+    t.style.display = 'none';
+    t.addEventListener('click', function () { window.switchXBotMode('command'); });
+    var live = document.getElementById('xbot-tab-live');
+    bar.insertBefore(t, live || bar.lastElementChild);
+    return t;
+  }
+  function mountRemote() {
+    if (!xr || popWin) return;
+    var sec = commandSection();
+    if (sec && xr.parentNode !== sec) sec.appendChild(xr);
+  }
+  function wrapMode() {
+    if (typeof window.switchXBotMode !== 'function' || window.switchXBotMode._v310) return;
+    var orig = window.switchXBotMode;
+    var f = function (mode) {
+      var sec = commandSection();
+      if (mode !== 'command') { if (sec) sec.style.display = 'none'; return orig.apply(this, arguments); }
+      if (!isMaster()) return orig.call(this, 'chat');
+      var r = orig.call(this, 'host');
+      var hs = document.getElementById('xbot-host-section'); if (hs) hs.style.display = 'none';
+      document.querySelectorAll('.xbot-mode-tab').forEach(function (t) { t.classList.toggle('active', t.dataset.mode === 'command'); });
+      try { xbotCurrentMode = 'command'; } catch (e) {}
+      buildRemote(); mountRemote(); renderRemote();
+      if (sec) sec.style.display = 'block';
+      return r;
+    };
+    f._v310 = true;
+    window.switchXBotMode = f;
   }
   function drag(handle) {
     var sx, sy, ox, oy, on = false;
@@ -103750,27 +103798,26 @@ window.PFLX_HT_EXTRA = function (H) {
     xrBody.appendChild(box);
   }
   function focusMain() { try { if (popWin) window.focus(); } catch (e) {} }
-  function openRemote() {
-    if (!isMaster()) { toast('The Universal Remote is for the Master Host.'); return; }
-    buildRemote(); renderRemote();
+  function openRemote() { // opens the existing X-Bot on its Command tab
+    if (!isMaster()) { toast('Universal Command is for the Master Host.'); return; }
+    wrapMode(); commandTab(); buildRemote(); renderRemote();
     if (popWin) { try { popWin.focus(); } catch (e) {} return; }
-    xr.classList.add('is-open'); orb.classList.remove('is-on');
-  }
-  function closeRemote() {
-    if (popWin) { try { popWin.close(); } catch (e) {} return; }
-    xr.classList.remove('is-open'); if (isMaster()) orb.classList.add('is-on');
+    try { if (window.pflxDock && typeof window.pflxDock.open === 'function') window.pflxDock.open('xbot'); } catch (e) {}
+    if (typeof window.switchXBotMode === 'function') window.switchXBotMode('command');
   }
   function copyStyles(doc) {
     ['pflx-v306-universal-command'].forEach(function (id) { var s = document.getElementById(id); if (s) doc.head.appendChild(s.cloneNode(true)); });
-    doc.title = 'X-Bot Universal Remote';
+    doc.title = 'X-Bot \u00B7 Universal Command';
     doc.body.style.margin = '0'; doc.body.style.background = '#05070f';
   }
   function dock() { // bring the remote back into PFLX
     popWin = null;
     if (!xr) return;
     xr.classList.remove('is-popped');
-    document.body.appendChild(xr);
-    xr.classList.add('is-open');
+    xr.classList.add('is-embedded', 'is-open');
+    var cs0 = document.getElementById('xbot-command-section'); if (cs0) cs0.replaceChildren();
+    mountRemote();
+    var pb = xr.querySelector('.xr-pop'); if (pb) { pb.title = 'Pop out of the window'; pb.textContent = '\u29C9'; }
   }
   async function popOut() {
     if (popWin) return;
@@ -103787,18 +103834,22 @@ window.PFLX_HT_EXTRA = function (H) {
     }
     popWin = w;
     copyStyles(w.document);
-    xr.classList.add('is-popped', 'is-open');
-    xr.style.left = xr.style.top = xr.style.right = xr.style.bottom = '';
+    xr.classList.remove('is-embedded'); xr.classList.add('is-popped', 'is-open');
     w.document.body.appendChild(w.document.adoptNode(xr));
+    var pb = xr.querySelector('.xr-pop'); if (pb) { pb.title = 'Put back in X-Bot'; pb.textContent = '\u21A9'; }
+    var cs = document.getElementById('xbot-command-section');
+    if (cs) cs.replaceChildren(h('div', { class: 'xr-empty', style: 'padding:16px', text: 'Universal Command is popped out in its own window.' }));
     w.addEventListener('pagehide', function () { if (popWin === w) dock(); });
     window.addEventListener('pagehide', function () { try { w.close(); } catch (e) {} });
   }
 
   // ───────── entry points ─────────
-  function syncOrb() {
+  function syncOrb() { // v310: shows X-Bot's Command tab to the Master Host only
     var m = isMaster();
-    if (m) { buildRemote(); if (!popWin && !xr.classList.contains('is-open')) orb.classList.add('is-on'); }
-    else if (orb) { orb.classList.remove('is-on'); if (xr && !popWin) xr.classList.remove('is-open'); close(); }
+    wrapMode();
+    var t = commandTab(); if (t) t.style.display = m ? '' : 'none';
+    if (m) { buildRemote(); mountRemote(); }
+    else { if (t && t.classList.contains('active') && typeof window.switchXBotMode === 'function') window.switchXBotMode('chat'); if (popWin) { try { popWin.close(); } catch (e) {} } close(); }
     var nav = document.querySelector('.mc-nav-btn[data-mc="universal-command"]');
     if (nav) nav.style.display = m ? '' : 'none';
   }
@@ -103844,7 +103895,6 @@ html[data-pflx-skin] #pflx-xr-orb { border-color: var(--ht-led, #00f0ff) !import
     'use strict';
     var MAP = [
         ['pflx-dock', '#pflx-dock-header', null],
-        ['pflx-xr', '.xr-head', '.xr-name'],
         ['pflx-uc', '.uc-top', '.uc-title']
     ];
     function tag() {

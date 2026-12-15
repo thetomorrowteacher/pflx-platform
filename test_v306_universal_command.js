@@ -9,7 +9,7 @@ const bridge = fs.readFileSync('/home/user/tttps-hub/pflx-os.js', 'utf8');
 const host = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
 <button class="mc-nav-btn" data-mc="universal-command" style="display:none">UC</button>
 <script>window.__tier='master';window.activeSession={brand:'X'};window.pflxHostTier=()=>window.__tier;window.__nav=[];window.navigateTo=v=>window.__nav.push(v);window.pflxToast=m=>{window.__toast=m};</script>
-${block}</body></html>`;
+<div id="pflx-dock" style="z-index:100000;position:fixed;left:20px;top:20px;width:380px;height:620px;display:flex;flex-direction:column;background:#0a1020;color:#dde"><div class="xbot-mode-tabs"><button class="xbot-mode-tab active" data-mode="chat">Chat</button><button class="xbot-mode-tab" data-mode="host" id="xbot-tab-host">Host</button><button class="xbot-mode-tab" data-mode="live" id="xbot-tab-live">Live</button><button class="xbot-mode-tab" data-mode="settings">S</button></div><div id="xbot-chat-messages">chat</div><div id="xbot-host-section" style="display:none">host</div></div><script>function switchXBotMode(m){document.querySelectorAll('.xbot-mode-tab').forEach(t=>t.classList.toggle('active',t.dataset.mode===m));document.getElementById('xbot-host-section').style.display=m==='host'?'block':'none';document.getElementById('xbot-chat-messages').style.display=m==='chat'?'block':'none';}window.pflxDock={open(){window.__dockOpen=1}};</script>${block}</body></html>`;
 const fakeApp = (name) => `<!DOCTYPE html><html><body><h1>${name}</h1><script src="https://thetomorrowteacher.github.io/tttps-hub/pflx-os.js"></script>
 <script>window.hits=0;PFLX_OS_BRIDGE.control('next','Next slide',()=>{window.hits++;parent.postMessage({type:'pflx_os_status',v:1,appId:'x',text:'hits '+window.hits},'*');},'Class screen');PFLX_OS_BRIDGE.status('ready on ${name}');</script></body></html>`;
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PASS', m); } else { fail++; console.log('FAIL', m); } };
@@ -28,7 +28,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   const p = await ctx.newPage(); p.on('pageerror', e => console.log('PAGEERR', e.message)); p.on('console', m => { if (m.type()==='error') console.log('CONSOLE', m.text()); });
   await p.goto('https://www.prototypeflx.com/');
   await p.waitForTimeout(2300);
-  ok(await p.isVisible('#pflx-xr-orb'), 'orb shows for Master Host');
+  ok(await p.isVisible('#xbot-tab-command'), 'X-Bot shows a Command tab for the Master Host');
   ok(await p.evaluate(() => document.querySelector('[data-mc="universal-command"]').style.display === ''), 'MC nav item shows for Master Host');
   await p.evaluate(() => PFLX_OS.openDashboard());
   ok(await p.isVisible('#pflx-uc'), 'dashboard opens');
@@ -44,7 +44,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   ok(await p.evaluate(() => PFLX_OS._live.trellis && !PFLX_OS._live.trellis.connected), 'app without the bridge stays "connecting", still embedded');
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('pflx_os_open_tabs')).join() === 'helm,trellis'), 'open tabs remembered');
   await p.evaluate(() => PFLX_OS.openRemote());
-  ok(await p.isVisible('#pflx-xr'), 'remote opens');
+  ok(await p.isVisible('#xbot-command-section #pflx-xr') && await p.evaluate(() => !!window.__dockOpen && !document.querySelector('body > #pflx-xr')), 'remote opens inside the existing X-Bot (no separate window)');
   await p.locator('#pflx-xr .xr-b', { hasText: 'Next slide' }).click();
   await p.waitForTimeout(400);
   const helmFrame = p.frames().find(f => f.url().includes('/helm/'));
@@ -72,13 +72,13 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   ok(await helmFrame.evaluate(() => window.hits) === 2, 'popped-out remote still drives Helm');
   await pop.close();
   await p.waitForTimeout(400);
-  ok(await p.evaluate(() => !!document.querySelector('body > #pflx-xr.is-open')), 'closing the window docks the remote back');
+  ok(await p.evaluate(() => !!document.querySelector('#xbot-command-section > #pflx-xr.is-embedded')), 'closing the window puts the remote back in X-Bot');
   await p.locator('.uc-card', { hasText: 'Battle Arena' }).click().catch(() => {});
   await p.evaluate(() => PFLX_OS.open('arena'));
   ok(await p.evaluate(() => window.__nav.includes('arena') && !document.getElementById('pflx-uc').classList.contains('is-open')), 'PFLX app opens its normal PFLX view');
   await p.evaluate(() => { window.__tier = 'host'; });
   await p.waitForTimeout(2300);
-  ok(!(await p.isVisible('#pflx-xr-orb')) && !(await p.isVisible('#pflx-xr')), 'non-master host: remote hidden');
+  ok(!(await p.isVisible('#xbot-tab-command')) && !(await p.isVisible('#pflx-xr')) && !(await p.isVisible('#pflx-xr-orb')), 'non-master host: Command tab hidden');
   await p.evaluate(() => PFLX_OS.openDashboard());
   ok(!(await p.isVisible('#pflx-uc')), 'non-master host: dashboard refused');
   await p.evaluate(() => { window.__tier = 'master'; });
