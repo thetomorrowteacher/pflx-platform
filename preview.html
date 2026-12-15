@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 305;
+      window.PFLX_PATCH   = 306;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -8884,6 +8884,10 @@
                                 <!-- PATCH PLATFORM v304 -- My Interfaces: the player's Reality Warp Interface collection -->
                                 <button class="mc-nav-btn" data-mc="interfaces" onclick="if(typeof pflxOpenMyInterfaces==='function'){pflxOpenMyInterfaces();}">
                                     <span class="mc-icon">&#x1F300;</span> My Interfaces
+                                </button>
+                                <!-- PATCH PLATFORM v306 -- Universal Command: Master Host only (shown by the v306 script) -->
+                                <button class="mc-nav-btn mc-host-only" data-mc="universal-command" style="display:none" onclick="if(typeof pflxOpenUniversalCommand==='function'){pflxOpenUniversalCommand();}">
+                                    <span class="mc-icon">&#x1F30C;</span> Universal Command
                                 </button>
                                 <!-- Sept 12 (Ennis, MC Player Dashboard redesign mockup) --
                                      real account Settings, reachable from the sidebar like
@@ -103323,5 +103327,410 @@ window.PFLX_HT_EXTRA = function (H) {
 /* ═══ /PATCH PLATFORM v300 ═══ */
 
 </script>
+<!-- PATCH PLATFORM v306: Universal Command (PFLX as the Master Host OS) -->
+<style id="pflx-v306-universal-command">
+/* ═══ PATCH PLATFORM v306 — UNIVERSAL COMMAND + X-BOT UNIVERSAL REMOTE ═══
+   Master Host only. One dashboard inside PFLX that opens every prototype
+   (PFLX apps and the TTT Prototype Suite) and keeps each embedded app
+   connected over the PFLX OS bridge (pflx_os messages, v1). Fixed dark
+   palette so it reads in every Reality Warp skin. */
+#pflx-uc { position: fixed; inset: 0; z-index: 2147482600; display: none; flex-direction: column;
+  background: radial-gradient(120% 80% at 50% -10%, rgba(0,240,255,.10), transparent 60%), #04060e; color: #e6ecff;
+  font-family: 'Exo 2', system-ui, sans-serif; }
+#pflx-uc.is-open { display: flex; }
+.uc-top { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid rgba(0,240,255,.14); flex-wrap: wrap; }
+.uc-title { font-family: 'Audiowide', 'Orbitron', sans-serif; font-size: 15px; letter-spacing: .18em; color: #00f0ff; text-shadow: 0 0 14px rgba(0,240,255,.45); }
+.uc-sub { font-size: 11px; color: rgba(230,236,255,.55); }
+.uc-sp { flex: 1; }
+.uc-btn { font: inherit; font-size: 12px; font-weight: 600; color: #e6ecff; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.16);
+  border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+.uc-btn:hover { border-color: #00f0ff; background: rgba(0,240,255,.1); }
+.uc-btn.is-hot { background: #00f0ff; color: #04060e; border-color: #00f0ff; }
+.uc-btn:focus-visible, .uc-tab:focus-visible, .uc-card:focus-visible, .xr-b:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
+.uc-tabs { display: flex; gap: 4px; padding: 8px 18px 0; overflow-x: auto; border-bottom: 1px solid rgba(255,255,255,.08); }
+.uc-tab { font: inherit; font-size: 12px; color: rgba(230,236,255,.7); background: transparent; border: 1px solid transparent; border-bottom: none;
+  border-radius: 8px 8px 0 0; padding: 7px 12px; cursor: pointer; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.uc-tab[aria-selected="true"] { color: #fff; background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.12); }
+.uc-dot { width: 8px; height: 8px; border-radius: 50%; background: #555c70; flex: none; }
+.uc-dot.on { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+.uc-dot.wait { background: #facc15; }
+.uc-x { opacity: .5; margin-left: 2px; }
+.uc-x:hover { opacity: 1; }
+.uc-body { flex: 1; position: relative; min-height: 0; }
+.uc-home { position: absolute; inset: 0; overflow-y: auto; padding: 18px; }
+.uc-sec { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: rgba(230,236,255,.5); margin: 6px 2px 10px; }
+.uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.uc-card { text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 12px; padding: 14px; background: rgba(10,14,30,.92);
+  border: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 6px; transition: border-color .15s, transform .15s; }
+.uc-card:hover { border-color: var(--uc-c, #00f0ff); transform: translateY(-2px); }
+.uc-card b { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.uc-card i { font-style: normal; font-size: 18px; }
+.uc-card small { font-size: 11.5px; color: rgba(230,236,255,.6); line-height: 1.35; }
+.uc-card em { font-style: normal; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--uc-c, #00f0ff); }
+.uc-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; display: none; }
+.uc-frame.is-on { display: block; }
+.uc-note { font-size: 11px; color: rgba(230,236,255,.5); margin-top: -10px; margin-bottom: 18px; }
+@media (prefers-reduced-motion: reduce) { .uc-card { transition: none; } .uc-card:hover { transform: none; } }
+
+/* X-Bot Universal Remote */
+#pflx-xr { position: fixed; right: 18px; bottom: 18px; width: 300px; max-height: min(620px, calc(100vh - 36px)); z-index: 2147482700; display: none;
+  flex-direction: column; border-radius: 14px; overflow: hidden; background: rgba(5,7,16,.97); border: 1px solid rgba(0,240,255,.35);
+  box-shadow: 0 18px 50px -14px rgba(0,0,0,.85), 0 0 26px -10px rgba(0,240,255,.6); color: #e6ecff; font-family: 'Exo 2', system-ui, sans-serif; }
+#pflx-xr.is-open { display: flex; }
+#pflx-xr.is-popped { position: static; width: 100%; max-height: none; height: 100vh; border-radius: 0; border: 0; box-shadow: none; }
+.xr-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(0,240,255,.15); cursor: move; user-select: none; }
+#pflx-xr.is-popped .xr-head { cursor: default; }
+.xr-logo { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #7ff8ff, #00a8c0 55%, #023 100%);
+  display: flex; align-items: center; justify-content: center; font-family: 'Audiowide', sans-serif; font-size: 13px; color: #021018; }
+.xr-name { font-family: 'Audiowide', 'Orbitron', sans-serif; font-size: 11px; letter-spacing: .14em; color: #00f0ff; line-height: 1.15; }
+.xr-name small { display: block; font-family: 'Exo 2', sans-serif; letter-spacing: .04em; color: rgba(230,236,255,.5); font-size: 10px; }
+.xr-body { overflow-y: auto; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.xr-sec { font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: rgba(230,236,255,.45); margin-bottom: 6px; }
+.xr-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.xr-b { font: inherit; font-size: 11.5px; font-weight: 600; color: #e6ecff; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.15);
+  border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+.xr-b:hover { border-color: #00f0ff; background: rgba(0,240,255,.1); }
+.xr-b.ic { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.xr-app { border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 8px; background: rgba(255,255,255,.02); }
+.xr-app-h { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+.xr-app-s { font-size: 10.5px; color: rgba(230,236,255,.55); margin: -2px 0 6px; }
+.xr-empty { font-size: 11px; color: rgba(230,236,255,.5); }
+#pflx-xr-orb { position: fixed; right: 18px; bottom: 18px; z-index: 2147482650; width: 48px; height: 48px; border-radius: 50%; display: none; cursor: pointer;
+  border: 1px solid rgba(0,240,255,.6); background: radial-gradient(circle at 35% 30%, #7ff8ff, #00a8c0 55%, #012 100%); color: #021018;
+  font-family: 'Audiowide', sans-serif; font-size: 20px; box-shadow: 0 0 20px -4px rgba(0,240,255,.8); }
+#pflx-xr-orb.is-on { display: block; }
+#pflx-xr-orb:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+</style>
+<script id="pflx-v306-universal-command-js">
+/* ═════════════════════════════════════════════════════════════════
+   PATCH PLATFORM v306 — UNIVERSAL COMMAND (Ennis, 15 Dec 2026:
+   "PFLX will act as an OS for the Master host dashboard... X-Bot as
+   master universal remote controller. Allow it to leave the window.")
+
+   - window.PFLX_OS.APPS is THE list of every prototype and where it is
+     hosted. When the new Cloudbase URLs are ready, change the url here
+     (and in tttps-hub/apps.js); nothing else needs to move.
+   - Suite apps open in tabs inside Universal Command and stay loaded, so
+     they stay connected while the host moves between them. PFLX apps open
+     in their usual PFLX view.
+   - THE BRIDGE (pflx_os, v1), parent <-> embedded app, postMessage with
+     exact target origins:
+       PFLX -> app  {type:'pflx_os_hello', v:1, appId}
+       app  -> PFLX {type:'pflx_os_ready', v:1, appId, controls:[{id,label,group?}]}
+       app  -> PFLX {type:'pflx_os_status', v:1, appId, text}
+       PFLX -> app  {type:'pflx_os_command', v:1, appId, control}
+     No tokens or player data cross the bridge. The suite's shared client
+     (tttps-hub/tttps.js) answers the hello, so every suite app shows as
+     connected; each app adds its own controls with TTTPS.os.control().
+   - X-Bot Universal Remote: a small remote that lists every app's
+     controls. "Pop out" moves it into an always-on-top window (Document
+     Picture-in-Picture in Chrome/Edge, otherwise a small popup), so it can
+     leave the PFLX window. Nothing here writes to Supabase.
+   ═════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  if (window.PFLX_OS) return;
+
+  var APPS = [
+    // PFLX apps (open in their normal PFLX view)
+    { id: 'mission-control', name: 'Mission Control', icon: '\u{1F6F0}️', kind: 'pflx', view: 'mission-control', line: 'Seasons, checkpoints, tasks, players', c: '#00f0ff' },
+    { id: 'pathways', name: 'Core Pathways', icon: '\u{1F9ED}', kind: 'pflx', view: 'pathways', line: 'Pathway courses and levels', c: '#a855f7' },
+    { id: 'arena', name: 'Battle Arena', icon: '⚔️', kind: 'pflx', view: 'arena', line: 'Game modes and live battles', c: '#f43f5e' },
+    { id: 'xcoin', name: 'X-Coin', icon: '\u{1FA99}', kind: 'pflx', view: 'xcoin', line: 'Wallets, Marketplace, economy', c: '#facc15' },
+    { id: 'darkcampus', name: 'DarkCampus', icon: '\u{1F319}', kind: 'pflx', view: 'darkcampus', line: 'Community and chat', c: '#818cf8' },
+    { id: 'lite', name: 'X-Live', icon: '\u{1F4E1}', kind: 'pflx', view: 'lite', line: 'Season live show and campaign theater', c: '#ff5cf0' },
+    // TTT Prototype Suite (open inside Universal Command, connected over the bridge)
+    { id: 'trellis', name: 'Trellis', icon: '\u{1F33F}', kind: 'suite', url: 'https://thetomorrowteacher.github.io/trellis-beta/', line: 'Curriculum and professional development', c: '#4ade80' },
+    { id: 'nexus-studio', name: 'Nexus Studio', icon: '\u{1F3AC}', kind: 'suite', url: 'https://thetomorrowteacher.github.io/nexus-studio-beta/', line: 'Digital media production studio', c: '#38bdf8' },
+    { id: 'helm', name: 'Helm', icon: '⚓', kind: 'suite', url: 'https://thetomorrowteacher.github.io/tttps-hub/helm/', line: 'Learning console for live classes', c: '#f8fafc' },
+    // MORPHEUS lives in a Claude artifact for now, and Claude pages can't be embedded: it opens in its own window
+    { id: 'morpheus', name: 'MORPHEUS', icon: '\u{1F9E0}', kind: 'window', url: 'https://claude.ai/artifact/24sRoACkGQS6WzjqNnPVAA', line: 'Second brain: voice notes to tasks, projects, hours', c: '#2dd4bf' }
+  ];
+  var byId = {}; APPS.forEach(function (a) { byId[a.id] = a; });
+  function originOf(u) { try { return new URL(u).origin; } catch (e) { return ''; } }
+
+  // live state of each embedded app: { frame, connected, controls:[], status }
+  var live = {};
+  var current = 'home';
+  var LS_OPEN = 'pflx_os_open_tabs';
+
+  function isMaster() {
+    try {
+      if (typeof window.pflxMimicIsActive === 'function' && window.pflxMimicIsActive()) return false;
+      return typeof window.pflxHostTier === 'function' && window.pflxHostTier(window.activeSession) === 'master';
+    } catch (e) { return false; }
+  }
+  function toast(m) { try { if (typeof window.pflxToast === 'function') window.pflxToast(m, 'info'); } catch (e) {} }
+  function h(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]);
+      else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+
+  // ───────── the bridge ─────────
+  function post(id, msg) {
+    var s = live[id], a = byId[id];
+    if (!s || !s.frame || !s.frame.contentWindow || !a) return false;
+    msg.v = 1; msg.appId = id;
+    try { s.frame.contentWindow.postMessage(msg, originOf(a.url)); return true; } catch (e) { return false; }
+  }
+  function hello(id) { post(id, { type: 'pflx_os_hello', host: 'pflx', role: 'master' }); }
+  function cleanControls(list) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(0, 40).filter(function (c) { return c && typeof c.id === 'string' && c.id.length <= 64 && typeof c.label === 'string'; })
+      .map(function (c) { return { id: c.id, label: c.label.slice(0, 40), group: typeof c.group === 'string' ? c.group.slice(0, 30) : '' }; });
+  }
+  window.addEventListener('message', function (ev) {
+    var d = ev.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return; } }
+    if (!d || typeof d.type !== 'string' || d.type.indexOf('pflx_os_') !== 0 || d.v !== 1) return;
+    var id = Object.keys(live).filter(function (k) { return live[k].frame && live[k].frame.contentWindow === ev.source; })[0];
+    if (!id || ev.origin !== originOf(byId[id].url)) return; // only the frame we opened, from its own origin
+    var s = live[id];
+    if (d.type === 'pflx_os_ready') { s.connected = true; s.controls = cleanControls(d.controls); render(); }
+    else if (d.type === 'pflx_os_status') { s.status = String(d.text || '').slice(0, 120); renderRemote(); }
+  });
+
+  function command(id, control) {
+    if (!post(id, { type: 'pflx_os_command', control: control })) toast('That app is not open right now.');
+  }
+
+  // ───────── Universal Command dashboard ─────────
+  var root, tabsEl, bodyEl, homeEl;
+  function build() {
+    if (root) return;
+    root = h('div', { id: 'pflx-uc', role: 'dialog', 'aria-label': 'Universal Command' });
+    var top = h('div', { class: 'uc-top' }, [
+      h('div', {}, [h('div', { class: 'uc-title', text: 'UNIVERSAL COMMAND' }), h('div', { class: 'uc-sub', text: 'Master Host · every prototype, connected through PFLX' })]),
+      h('div', { class: 'uc-sp' }),
+      h('button', { class: 'uc-btn', type: 'button', onclick: function () { openRemote(); }, text: 'X-Bot Remote' }),
+      h('button', { class: 'uc-btn', type: 'button', onclick: function () { close(); }, text: 'Back to PFLX' })
+    ]);
+    tabsEl = h('div', { class: 'uc-tabs', role: 'tablist' });
+    bodyEl = h('div', { class: 'uc-body' });
+    homeEl = h('div', { class: 'uc-home' });
+    bodyEl.appendChild(homeEl);
+    root.appendChild(top); root.appendChild(tabsEl); root.appendChild(bodyEl);
+    document.body.appendChild(root);
+    root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && current === 'home') close(); });
+  }
+  function card(a) {
+    var s = live[a.id];
+    var tag = a.kind === 'pflx' ? 'PFLX app' : a.kind === 'window' ? 'Opens in its own window' : s ? (s.connected ? 'Open · connected' : 'Open · connecting') : 'Suite app';
+    var b = h('button', { class: 'uc-card', type: 'button', style: '--uc-c:' + a.c, onclick: function () { open(a.id); } }, [
+      h('b', {}, [h('i', { text: a.icon }), a.name]), h('small', { text: a.line }), h('em', { text: tag })
+    ]);
+    return b;
+  }
+  function renderHome() {
+    homeEl.innerHTML = '';
+    homeEl.appendChild(h('div', { class: 'uc-sec', text: 'TTT Prototype Suite' }));
+    homeEl.appendChild(h('div', { class: 'uc-grid' }, APPS.filter(function (a) { return a.kind !== 'pflx'; }).map(card)));
+    homeEl.appendChild(h('div', { class: 'uc-note', text: 'Suite apps stay open in tabs, so they stay connected while you move around. The first time, each one may ask you to sign in with your suite email and PIN.' }));
+    homeEl.appendChild(h('div', { class: 'uc-sec', text: 'PFLX' }));
+    homeEl.appendChild(h('div', { class: 'uc-grid' }, APPS.filter(function (a) { return a.kind === 'pflx'; }).map(card)));
+  }
+  function tab(id, label, dot) {
+    var t = h('button', { class: 'uc-tab', type: 'button', role: 'tab', 'aria-selected': String(current === id), onclick: function () { show(id); } }, [dot || null, label]);
+    if (id !== 'home') {
+      var x = h('span', { class: 'uc-x', role: 'button', 'aria-label': 'Close ' + label, title: 'Close', text: '✕',
+        onclick: function (e) { e.stopPropagation(); closeApp(id); } });
+      t.appendChild(x);
+    }
+    return t;
+  }
+  function renderTabs() {
+    tabsEl.innerHTML = '';
+    tabsEl.appendChild(tab('home', 'All apps'));
+    Object.keys(live).forEach(function (id) {
+      var s = live[id];
+      tabsEl.appendChild(tab(id, byId[id].name, h('span', { class: 'uc-dot ' + (s.connected ? 'on' : 'wait'), title: s.connected ? 'Connected' : 'Connecting' })));
+    });
+    if (current !== 'home') {
+      var a = byId[current];
+      tabsEl.appendChild(h('div', { class: 'uc-sp' }));
+      tabsEl.appendChild(h('button', { class: 'uc-btn', type: 'button', style: 'margin:0 0 6px', onclick: function () { reload(current); }, text: 'Reload' }));
+      tabsEl.appendChild(h('button', { class: 'uc-btn', type: 'button', style: 'margin:0 0 6px 6px', onclick: function () { window.open(a.url, '_blank', 'noopener'); }, text: 'Open standalone' }));
+    }
+  }
+  function render() { if (!root) return; renderTabs(); renderHome(); renderRemote(); }
+  function show(id) {
+    current = id;
+    homeEl.style.display = id === 'home' ? '' : 'none';
+    Object.keys(live).forEach(function (k) { live[k].frame.classList.toggle('is-on', k === id); });
+    render();
+  }
+  function saveOpen() { try { localStorage.setItem(LS_OPEN, JSON.stringify(Object.keys(live))); } catch (e) {} }
+
+  function openSuite(id) {
+    var a = byId[id];
+    if (!live[id]) {
+      var f = h('iframe', { class: 'uc-frame', title: a.name, src: a.url, allow: 'clipboard-read; clipboard-write; fullscreen; microphone; camera; autoplay; display-capture', referrerpolicy: 'strict-origin-when-cross-origin' });
+      live[id] = { frame: f, connected: false, controls: [], status: '' };
+      f.addEventListener('load', function () { live[id] && (live[id].connected = false, live[id].controls = []); hello(id); setTimeout(function () { hello(id); }, 1500); render(); });
+      bodyEl.appendChild(f);
+      saveOpen();
+    }
+    show(id);
+  }
+  function reload(id) { var s = live[id]; if (s) { s.connected = false; s.controls = []; s.frame.src = byId[id].url; render(); } }
+  function closeApp(id) {
+    var s = live[id]; if (!s) return;
+    s.frame.remove(); delete live[id]; saveOpen();
+    show(current === id ? 'home' : current);
+  }
+  function open(id) {
+    var a = byId[id]; if (!a) return;
+    if (a.kind === 'pflx') { close(); try { if (typeof window.navigateTo === 'function') window.navigateTo(a.view); } catch (e) {} return; }
+    if (a.kind === 'window') { window.open(a.url, 'pflx-os-' + id, 'noopener'); return; }
+    if (!root || !root.classList.contains('is-open')) openDashboard();
+    openSuite(id);
+  }
+  function openDashboard() {
+    if (!isMaster()) { toast('Universal Command is for the Master Host.'); return; }
+    build();
+    if (!Object.keys(live).length) { // bring back the tabs that were open last time
+      var ids = []; try { ids = JSON.parse(localStorage.getItem(LS_OPEN) || '[]'); } catch (e) {}
+      ids.forEach(function (id) { if (byId[id] && byId[id].kind === 'suite') openSuite(id); });
+    }
+    root.classList.add('is-open');
+    show(current);
+  }
+  function close() { if (root) root.classList.remove('is-open'); }
+
+  // ───────── X-Bot Universal Remote ─────────
+  var xr, xrBody, orb, popWin = null;
+  function buildRemote() {
+    if (xr) return;
+    xr = h('div', { id: 'pflx-xr', role: 'dialog', 'aria-label': 'X-Bot Universal Remote' });
+    var head = h('div', { class: 'xr-head' }, [
+      h('div', { class: 'xr-logo', text: 'X' }),
+      h('div', { class: 'xr-name' }, ['X-BOT', h('small', { text: 'Universal Remote' })]),
+      h('div', { class: 'uc-sp' }),
+      h('button', { class: 'xr-b ic', type: 'button', title: 'Pop out of the window', 'aria-label': 'Pop out of the window', text: '⧉', onclick: function () { popOut(); } }),
+      h('button', { class: 'xr-b ic', type: 'button', title: 'Close', 'aria-label': 'Close remote', text: '✕', onclick: function () { closeRemote(); } })
+    ]);
+    xrBody = h('div', { class: 'xr-body' });
+    xr.appendChild(head); xr.appendChild(xrBody);
+    document.body.appendChild(xr);
+    drag(head);
+    orb = h('button', { id: 'pflx-xr-orb', type: 'button', title: 'X-Bot Universal Remote', 'aria-label': 'Open X-Bot Universal Remote', text: 'X', onclick: function () { openRemote(); } });
+    document.body.appendChild(orb);
+  }
+  function drag(handle) {
+    var sx, sy, ox, oy, on = false;
+    handle.addEventListener('pointerdown', function (e) {
+      if (popWin || e.target.closest('button')) return;
+      on = true; var r = xr.getBoundingClientRect(); sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top; handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!on) return;
+      var x = Math.max(0, Math.min(window.innerWidth - 120, ox + e.clientX - sx)), y = Math.max(0, Math.min(window.innerHeight - 60, oy + e.clientY - sy));
+      xr.style.left = x + 'px'; xr.style.top = y + 'px'; xr.style.right = 'auto'; xr.style.bottom = 'auto';
+    });
+    handle.addEventListener('pointerup', function () { on = false; });
+  }
+  function sec(title, kids) { return h('div', {}, [h('div', { class: 'xr-sec', text: title }), h('div', { class: 'xr-row' }, kids)]); }
+  function renderRemote() {
+    if (!xr) return;
+    xrBody.innerHTML = '';
+    xrBody.appendChild(sec('Command', [
+      h('button', { class: 'xr-b', type: 'button', text: 'Universal Command', onclick: function () { openDashboard(); focusMain(); } }),
+      h('button', { class: 'xr-b', type: 'button', text: 'Mission Control', onclick: function () { open('mission-control'); focusMain(); } }),
+      h('button', { class: 'xr-b', type: 'button', text: 'X-Live', onclick: function () { open('lite'); focusMain(); } })
+    ]));
+    xrBody.appendChild(sec('Open an app', APPS.filter(function (a) { return a.kind !== 'pflx'; }).concat(APPS.filter(function (a) { return a.kind === 'pflx' && a.id !== 'mission-control' && a.id !== 'lite'; })).map(function (a) {
+      return h('button', { class: 'xr-b', type: 'button', text: a.icon + ' ' + a.name, onclick: function () { open(a.id); focusMain(); } });
+    })));
+    var ids = Object.keys(live);
+    var box = h('div', {}, [h('div', { class: 'xr-sec', text: 'Connected apps' })]);
+    if (!ids.length) box.appendChild(h('div', { class: 'xr-empty', text: 'Open Trellis, Nexus Studio or Helm and its controls show up here.' }));
+    ids.forEach(function (id) {
+      var s = live[id], a = byId[id];
+      var row = [
+        h('button', { class: 'xr-b', type: 'button', text: 'Show', onclick: function () { openDashboard(); show(id); focusMain(); } }),
+        h('button', { class: 'xr-b', type: 'button', text: 'Reload', onclick: function () { reload(id); } })
+      ];
+      s.controls.forEach(function (c) { row.push(h('button', { class: 'xr-b', type: 'button', text: c.label, title: c.group || '', onclick: function () { command(id, c.id); } })); });
+      box.appendChild(h('div', { class: 'xr-app' }, [
+        h('div', { class: 'xr-app-h' }, [h('span', { class: 'uc-dot ' + (s.connected ? 'on' : 'wait') }), a.icon + ' ' + a.name]),
+        s.status ? h('div', { class: 'xr-app-s', text: s.status }) : (s.connected && !s.controls.length ? h('div', { class: 'xr-app-s', text: 'Connected. Its own remote controls arrive in a later update.' }) : null),
+        h('div', { class: 'xr-row' }, row)
+      ]));
+    });
+    xrBody.appendChild(box);
+  }
+  function focusMain() { try { if (popWin) window.focus(); } catch (e) {} }
+  function openRemote() {
+    if (!isMaster()) { toast('The Universal Remote is for the Master Host.'); return; }
+    buildRemote(); renderRemote();
+    if (popWin) { try { popWin.focus(); } catch (e) {} return; }
+    xr.classList.add('is-open'); orb.classList.remove('is-on');
+  }
+  function closeRemote() {
+    if (popWin) { try { popWin.close(); } catch (e) {} return; }
+    xr.classList.remove('is-open'); if (isMaster()) orb.classList.add('is-on');
+  }
+  function copyStyles(doc) {
+    ['pflx-v306-universal-command'].forEach(function (id) { var s = document.getElementById(id); if (s) doc.head.appendChild(s.cloneNode(true)); });
+    doc.title = 'X-Bot Universal Remote';
+    doc.body.style.margin = '0'; doc.body.style.background = '#05070f';
+  }
+  function dock() { // bring the remote back into PFLX
+    popWin = null;
+    if (!xr) return;
+    xr.classList.remove('is-popped');
+    document.body.appendChild(xr);
+    xr.classList.add('is-open');
+  }
+  async function popOut() {
+    if (popWin) return;
+    var w = null;
+    try {
+      if (window.documentPictureInPicture && typeof window.documentPictureInPicture.requestWindow === 'function') {
+        w = await window.documentPictureInPicture.requestWindow({ width: 320, height: 560 });
+      }
+    } catch (e) { w = null; }
+    if (!w) {
+      w = window.open('', 'pflx-xbot-remote', 'popup=yes,width=330,height=600');
+      if (!w) { toast('Your browser blocked the pop-out. Allow pop-ups for prototypeflx.com and try again.'); return; }
+      try { w.document.open(); w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body></body></html>'); w.document.close(); } catch (e) {}
+    }
+    popWin = w;
+    copyStyles(w.document);
+    xr.classList.add('is-popped', 'is-open');
+    xr.style.left = xr.style.top = xr.style.right = xr.style.bottom = '';
+    w.document.body.appendChild(w.document.adoptNode(xr));
+    w.addEventListener('pagehide', function () { if (popWin === w) dock(); });
+    window.addEventListener('pagehide', function () { try { w.close(); } catch (e) {} });
+  }
+
+  // ───────── entry points ─────────
+  function syncOrb() {
+    var m = isMaster();
+    if (m) { buildRemote(); if (!popWin && !xr.classList.contains('is-open')) orb.classList.add('is-on'); }
+    else if (orb) { orb.classList.remove('is-on'); if (xr && !popWin) xr.classList.remove('is-open'); close(); }
+    var nav = document.querySelector('.mc-nav-btn[data-mc="universal-command"]');
+    if (nav) nav.style.display = m ? '' : 'none';
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'U' || e.key === 'u')) { e.preventDefault(); if (root && root.classList.contains('is-open')) close(); else openDashboard(); }
+  });
+  setInterval(syncOrb, 2000);
+
+  window.PFLX_OS = {
+    APPS: APPS, open: open, openDashboard: openDashboard, close: close, openRemote: openRemote, popOut: popOut, command: command,
+    _live: live, _isMaster: isMaster
+  };
+  window.pflxOpenUniversalCommand = openDashboard;
+})();
+/* ═══ /PATCH PLATFORM v306 ═══ */
+</script>
+
 </body>
 </html>
