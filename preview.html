@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 303;
+      window.PFLX_PATCH   = 304;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -8880,6 +8880,10 @@
                                 <!-- PATCH PLATFORM v264 -- the ONE connected marketplace (platform + game + session upgrades, taxes & fines). Opens in X-Coin. -->
                                 <button class="mc-nav-btn" data-mc="marketplace" onclick="if(typeof pflxOpenMarket==='function'){pflxOpenMarket('xcoin',{tab:'all'});}">
                                     <span class="mc-icon">&#x1F6D2;</span> Marketplace
+                                </button>
+                                <!-- PATCH PLATFORM v304 -- My Interfaces: the player's Reality Warp Interface collection -->
+                                <button class="mc-nav-btn" data-mc="interfaces" onclick="if(typeof pflxOpenMyInterfaces==='function'){pflxOpenMyInterfaces();}">
+                                    <span class="mc-icon">&#x1F300;</span> My Interfaces
                                 </button>
                                 <!-- Sept 12 (Ennis, MC Player Dashboard redesign mockup) --
                                      real account Settings, reachable from the sidebar like
@@ -59647,7 +59651,7 @@ function ppRenderCheckpoints(el) {
                             var client = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
                             if (client) {
                                 client.from('app_data').upsert(
-                                    { key: 'pflx_active_skin_global', data: { skin: _activeSkin, setBy: s.brand || s.name || 'host', setAt: new Date().toISOString() }, updated_at: new Date().toISOString() },
+                                    { key: 'pflx_active_skin_global', data: { skin: _activeSkin, setBy: s.brand || s.name || 'host', setAt: new Date().toISOString(), forceUntil: window.__pflxWarpForce || null }, updated_at: new Date().toISOString() }, // PATCH PLATFORM v304 -- forceUntil: a Reality Warp System Event overrides players' equipped Interfaces until then
                                     { onConflict: 'key' }
                                 ).then(function (res) {
                                     if (res && res.error) console.warn('[reality-warp] cloud sync error:', res.error.message);
@@ -59673,11 +59677,19 @@ function ppRenderCheckpoints(el) {
             var _pflxSkinPollIv = null;
             var _pflxSkinChannel = null;
             var _pflxSkinRealtimeOk = false;
-            function applySkinFromRemote(remoteSkin, setBy) {
+            function applySkinFromRemote(remoteSkin, setBy, data, quiet) {
                 if (!remoteSkin) return;
-                if (remoteSkin === _activeSkin) return;
-                console.log('[reality-warp] ← remote skin', remoteSkin, setBy ? '(set by ' + setBy + ')' : '');
-                realityWarp(remoteSkin, true, true);
+                // PATCH PLATFORM v304 -- remember the room's warp, then let a player's equipped
+                // Reality Warp Interface win unless a Reality Warp System Event is forcing it.
+                var _prevRoom = window.__pflxRoomWarp ? window.__pflxRoomWarp.skin : null;
+                window.__pflxRoomWarp = { skin: remoteSkin, setBy: setBy || null, forceUntil: (data && data.forceUntil) || null };
+                var _eff = remoteSkin;
+                try { if (window.pflxSkins && typeof window.pflxSkins.resolve === 'function') _eff = window.pflxSkins.resolve(remoteSkin, data || {}); } catch (e) { _eff = remoteSkin; }
+                if (_eff === _activeSkin) return;
+                if (_eff !== remoteSkin || _prevRoom === remoteSkin) quiet = true;
+                console.log('[reality-warp] ← remote skin', remoteSkin, '→ showing', _eff, setBy ? '(set by ' + setBy + ')' : '');
+                realityWarp(_eff, true, true);
+                if (quiet) return;
                 // Toast non-master viewers so they know who triggered the warp
                 try {
                     var s = window.activeSession || {};
@@ -59688,6 +59700,13 @@ function ppRenderCheckpoints(el) {
                     }
                 } catch (e) {}
             }
+            // PATCH PLATFORM v304 -- re-resolve what this player should see (after equip, sign-in or a try-on)
+            window.pflxWarpReapply = function () {
+                var r = window.__pflxRoomWarp || { skin: 'default' };
+                var eff = r.skin || 'default';
+                try { if (window.pflxSkins) eff = window.pflxSkins.resolve(r.skin || 'default', r); } catch (e) {}
+                if (eff !== _activeSkin) realityWarp(eff, true, true);
+            };
             function pflxStartSkinSubscriber() {
                 var client = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
                 if (!client) return;
@@ -59706,7 +59725,7 @@ function ppRenderCheckpoints(el) {
                                 try {
                                     var row = payload && (payload.new || payload.record);
                                     var data = row && row.data;
-                                    if (data) applySkinFromRemote(data.skin || 'default', data.setBy);
+                                    if (data) applySkinFromRemote(data.skin || 'default', data.setBy, data);
                                 } catch (e) { console.warn('[reality-warp] payload error', e); }
                             })
                             .subscribe(function (status) {
@@ -59732,7 +59751,7 @@ function ppRenderCheckpoints(el) {
                         if (!c) return;
                         var res = await c.from('app_data').select('data, updated_at').eq('key', 'pflx_active_skin_global').limit(1);
                         if (res && res.data && res.data[0] && res.data[0].data) {
-                            applySkinFromRemote(res.data[0].data.skin || 'default', res.data[0].data.setBy);
+                            applySkinFromRemote(res.data[0].data.skin || 'default', res.data[0].data.setBy, res.data[0].data);
                         }
                     } catch (e) { /* transient errors are fine */ }
                 }
@@ -59800,7 +59819,9 @@ function ppRenderCheckpoints(el) {
                 // Execute type-specific logic
                 switch (evt.type) {
                     case 'reality_warp':
-                        realityWarp(evt.skin || 'afrofuturistic');
+                        // PATCH PLATFORM v304 -- an event repaints everyone, over players' equipped Interfaces, until it ends
+                        window.__pflxWarpForce = new Date(Date.now() + (evt.duration > 0 ? evt.duration * 60000 : 12 * 3600000)).toISOString();
+                        try { realityWarp(evt.skin || 'afrofuturistic', true, false, true); } finally { window.__pflxWarpForce = null; }
                         break;
                     case 'system_tax':
                         applySystemTax(evt);
@@ -100123,6 +100144,353 @@ html[data-pflx-skin] .pflx-win-backdrop { background-color: color-mix(in srgb, v
     else document.addEventListener('DOMContentLoaded', window.pflxWarpGalleryMount);
 })();
 </script>
+<style id="pflx-v304-interfaces">
+/* PATCH PLATFORM v304 -- Reality Warp Interfaces: player-owned collectables (My Interfaces) */
+#pflx-mi{position:fixed;inset:0;z-index:100050;display:none;align-items:center;justify-content:center;background:rgba(3,6,16,.78);backdrop-filter:blur(6px);font-family:'Exo 2',system-ui,sans-serif;color:#e8f1ff}
+#pflx-mi.open{display:flex}
+#pflx-mi .mi-box{width:min(1080px,96vw);max-height:92vh;overflow:auto;background:linear-gradient(160deg,#0b1430 0%,#070b1c 60%,#120a26 100%);border:1px solid rgba(0,240,255,.28);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.03) inset;padding:22px 24px 26px;position:relative}
+#pflx-mi .mi-x{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);color:#cfe;font-size:16px;cursor:pointer}
+#pflx-mi .mi-h{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+#pflx-mi .mi-t{font-family:'Audiowide','Exo 2',sans-serif;font-size:24px;letter-spacing:.06em;background:linear-gradient(90deg,#00f0ff,#c33cff 60%,#ffd75a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#pflx-mi .mi-sub{font-size:12px;color:#9fb0d6;letter-spacing:.04em}
+#pflx-mi .mi-stat{margin-left:auto;display:flex;gap:10px;align-items:center}
+#pflx-mi .mi-pill{font-family:'Audiowide',sans-serif;font-size:11px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,215,90,.35);background:rgba(255,215,90,.08);color:#ffd75a;white-space:nowrap}
+#pflx-mi .mi-prog{height:8px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;margin:4px 0 16px}
+#pflx-mi .mi-prog i{display:block;height:100%;background:linear-gradient(90deg,#00f0ff,#c33cff,#ffd75a);border-radius:99px;transition:width .6s}
+#pflx-mi .mi-note{font-size:12px;padding:10px 14px;border-radius:12px;margin-bottom:14px;border:1px solid rgba(255,90,90,.35);background:rgba(255,60,60,.08);color:#ffc9c9}
+#pflx-mi .mi-note.info{border-color:rgba(0,240,255,.3);background:rgba(0,240,255,.06);color:#bdf6ff}
+#pflx-mi .mi-drop{border-radius:16px;padding:14px 16px;margin-bottom:16px;border:1px solid rgba(195,60,255,.4);background:radial-gradient(120% 140% at 0% 0%,rgba(195,60,255,.18),transparent 60%),radial-gradient(120% 140% at 100% 100%,rgba(0,240,255,.12),transparent 60%),rgba(10,14,34,.7);position:relative;overflow:hidden}
+#pflx-mi .mi-drop:before{content:'';position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent 0 80%,rgba(255,255,255,.08) 88%,transparent 96%);animation:pflxMiSpin 7s linear infinite}
+@keyframes pflxMiSpin{to{transform:rotate(360deg)}}
+#pflx-mi .mi-drop>*{position:relative}
+#pflx-mi .mi-drop-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+#pflx-mi .mi-drop-h b{font-family:'Audiowide',sans-serif;font-size:13px;letter-spacing:.08em;color:#f0d0ff}
+#pflx-mi .mi-drop-h span{font-size:12px;color:#a9b6dc}
+#pflx-mi .mi-drop-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#pflx-mi .mi-dchip{display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);font-size:12px}
+#pflx-mi .mi-dchip em{font-style:normal;color:#ffd75a;font-family:'Audiowide',sans-serif;font-size:10px}
+#pflx-mi .mi-btn{font-family:'Audiowide',sans-serif;font-size:11px;letter-spacing:.06em;padding:8px 14px;border-radius:10px;border:1px solid rgba(0,240,255,.45);background:rgba(0,240,255,.1);color:#bff8ff;cursor:pointer;white-space:nowrap}
+#pflx-mi .mi-btn:hover{background:rgba(0,240,255,.2)}
+#pflx-mi .mi-btn.gold{border-color:rgba(255,215,90,.6);background:linear-gradient(180deg,rgba(255,215,90,.25),rgba(255,160,40,.15));color:#ffe9a8}
+#pflx-mi .mi-btn.ghost{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#cfd8f0}
+#pflx-mi .mi-btn[disabled]{opacity:.45;cursor:default}
+#pflx-mi .mi-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+#pflx-mi .mi-f{font-size:12px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);color:#c4cfee;cursor:pointer}
+#pflx-mi .mi-f.on{border-color:#00f0ff;color:#00f0ff;background:rgba(0,240,255,.08)}
+#pflx-mi .mi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
+#pflx-mi .mi-c{--rc:#8fa3c4;position:relative;border-radius:14px;padding:2px;background:linear-gradient(140deg,var(--rc),rgba(255,255,255,.05) 45%,var(--rc));transition:transform .18s}
+#pflx-mi .mi-c:hover{transform:translateY(-3px)}
+#pflx-mi .mi-c[data-r="rare"]{--rc:#3aa0ff}
+#pflx-mi .mi-c[data-r="epic"]{--rc:#c33cff}
+#pflx-mi .mi-c[data-r="legendary"]{--rc:#ffd75a;box-shadow:0 0 22px rgba(255,215,90,.25)}
+#pflx-mi .mi-c[data-r="legendary"]:after{content:'';position:absolute;inset:0;border-radius:14px;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);background-size:250% 100%;animation:pflxMiShine 3.2s ease-in-out infinite;mix-blend-mode:overlay}
+@keyframes pflxMiShine{0%{background-position:150% 0}100%{background-position:-50% 0}}
+#pflx-mi .mi-in{border-radius:12px;background:#0a1024;overflow:hidden;height:100%;display:flex;flex-direction:column}
+#pflx-mi .mi-sw{height:92px;position:relative;display:flex;align-items:center;justify-content:center;font-size:38px;background:radial-gradient(90% 120% at 30% 20%,var(--sc),transparent 70%),linear-gradient(160deg,rgba(255,255,255,.06),rgba(0,0,0,.5)),#070b18}
+#pflx-mi .mi-sw:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 1px,transparent 1px 4px);pointer-events:none}
+#pflx-mi .mi-c.locked .mi-sw{filter:saturate(.35) brightness(.65)}
+#pflx-mi .mi-lock{position:absolute;top:8px;right:8px;font-size:13px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 6px}
+#pflx-mi .mi-eq{position:absolute;top:8px;left:8px;font-family:'Audiowide',sans-serif;font-size:9px;letter-spacing:.08em;padding:4px 7px;border-radius:7px;background:#00f0ff;color:#04121a}
+#pflx-mi .mi-dropb{position:absolute;bottom:8px;left:8px;font-family:'Audiowide',sans-serif;font-size:9px;letter-spacing:.06em;padding:3px 7px;border-radius:7px;background:rgba(195,60,255,.85);color:#fff}
+#pflx-mi .mi-body{padding:10px 11px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+#pflx-mi .mi-n{font-weight:700;font-size:13px;line-height:1.2}
+#pflx-mi .mi-r{font-family:'Audiowide',sans-serif;font-size:9px;letter-spacing:.1em;color:var(--rc);text-transform:uppercase;display:flex;justify-content:space-between}
+#pflx-mi .mi-acts{margin-top:auto;display:flex;gap:6px}
+#pflx-mi .mi-acts .mi-btn{flex:1;padding:7px 8px;font-size:10px;text-align:center}
+#pflx-mi .mi-empty{grid-column:1/-1;text-align:center;padding:30px;color:#8ea0c8;font-size:13px}
+#pflx-mi-try{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:100060;display:none;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:rgba(6,10,24,.92);border:1px solid rgba(0,240,255,.4);color:#dff;font:600 12px 'Exo 2',sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#pflx-mi-try.on{display:flex}
+#pflx-mi-try .bar{width:120px;height:5px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden}
+#pflx-mi-try .bar i{display:block;height:100%;background:#00f0ff;width:100%}
+#pflx-mi-try button{font:11px 'Audiowide',sans-serif;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#dff;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#pflx-mi .mi-drop:before,#pflx-mi .mi-c[data-r="legendary"]:after{animation:none}}
+</style>
+<script id="pflx-v304-interfaces-js">
+/* PATCH PLATFORM v304 -- REALITY WARP INTERFACES (Ennis, 15 Dec 2026: "much like nitro but for players").
+   Players buy Reality Warp Interfaces with X-Coin in the X-Live Marketplace (each session promotes an
+   "Interface Drop"), and they become collectables in My Interfaces. The Console is the authority:
+   X-Live posts { type:'pflx_skin_buy' }, the Console checks the drop, the price floor and the balance,
+   charges through PflxDataBus.award and records ownership in app_data 'pflx_skin_collection'
+   (read-merge-write: owned = union keeping the earliest purchase, equipped = last write wins).
+   Precedence: a live Reality Warp System Event (forceUntil in pflx_active_skin_global) repaints
+   everyone; otherwise each player sees the Interface they equipped; hosts always see the room warp. */
+(function () {
+  'use strict';
+  var KEY = 'pflx_skin_collection', DROP_KEY = 'pflx_skin_drop', LS_KEY = 'pflx_skin_collection_cache', LS_PEND = 'pflx_skin_collection_pending';
+  var PRICE = { common: 250, rare: 500, epic: 900, legendary: 1500 };
+  var R = {};
+  ['afrofuturistic', 'ancestralfuture', 'realmbridge', 'repulsor', 'sabercrimson', 'crystalarchive'].forEach(function (k) { R[k] = 'legendary'; });
+  ['metroidprime', 'splatoon', 'ps5cosmic', 'bloodborne', 'vadervoid', 'codefall', 'gridcycle', 'timecircuit', 'neonarena', 'scarabsymbiote', 'goldshowman', 'orbitalspheres', 'starshipconsole'].forEach(function (k) { R[k] = 'epic'; });
+  ['cyberpunk', 'voidwalker', 'neonpulse', 'vaporwave', 'solarpunk', 'steampunk', 'nightcave', 'kineticsand', 'tomorrowspires', 'lionforce', 'morphgrid', 'cybertrooper', 'portalgarage', 'spinnerhaze', 'sleevestack', 'technoorganic', 'flightring', 'chromesprawl', 'redcolony', 'neonight', 'guardiangiant'].forEach(function (k) { R[k] = 'rare'; });
+  var RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
+
+  function skins() { return window.PFLX_SKINS || {}; }
+  function rarity(id) { return R[id] || 'common'; }
+  function price(id) { return PRICE[rarity(id)]; }
+  function catalog() {
+    var S = skins();
+    return Object.keys(S).filter(function (k) { return k !== 'default'; }).map(function (k) {
+      return { id: k, name: S[k].name, icon: S[k].icon, color: S[k].color, rarity: rarity(k), price: price(k) };
+    });
+  }
+  function sess() { return window.activeSession || {}; }
+  function myId() { var s = sess(); return s.id || s.playerId || null; }
+  function isHost() { return /admin|host|master|teacher|instructor/.test(String(sess().role || window.pflxRole || '').toLowerCase()); }
+  function client() { try { return typeof window.pflxSupabase === 'function' ? window.pflxSupabase() : null; } catch (e) { return null; } }
+  function toast(m, k) { try { if (typeof window.pflxToast === 'function') window.pflxToast(m, k || 'info'); } catch (e) {} }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // ── collection record + earnings-safe merge ──
+  function blank() { return { v: 1, players: {} }; }
+  function norm(c) { c = (c && typeof c === 'object') ? c : {}; if (!c.players || typeof c.players !== 'object') c.players = {}; c.v = 1; return c; }
+  function mergePlayer(a, b) {
+    a = a || {}; b = b || {};
+    var out = { owned: {}, equipped: null, equippedAt: 0 };
+    [a.owned || {}, b.owned || {}].forEach(function (o) {
+      Object.keys(o).forEach(function (id) {
+        var r = o[id]; if (!r) return;
+        var cur = out.owned[id];
+        if (!cur || (Number(r.at) || 0) < (Number(cur.at) || 0)) out.owned[id] = Object.assign({}, r);
+      });
+    });
+    var ea = Number(a.equippedAt) || 0, eb = Number(b.equippedAt) || 0;
+    var w = eb > ea ? b : a;
+    out.equipped = w.equipped || null; out.equippedAt = Math.max(ea, eb);
+    return out;
+  }
+  function merge(x, y) {
+    x = norm(x); y = norm(y);
+    var out = blank();
+    Object.keys(x.players).concat(Object.keys(y.players)).forEach(function (pid) {
+      if (out.players[pid]) return;
+      out.players[pid] = mergePlayer(x.players[pid], y.players[pid]);
+    });
+    return out;
+  }
+
+  var COLL = blank();
+  try { COLL = norm(JSON.parse(localStorage.getItem(LS_KEY) || 'null')); } catch (e) { COLL = blank(); }
+  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(COLL)); } catch (e) {} }
+  function rec(pid) { return (COLL.players && COLL.players[pid]) || { owned: {}, equipped: null, equippedAt: 0 }; }
+  function owns(pid, id) { return id === 'default' || !!(rec(pid).owned || {})[id]; }
+
+  var _pushing = null;
+  function pull() {
+    var c = client(); if (!c) return Promise.resolve(false);
+    return Promise.resolve(c.from('app_data').select('data').eq('key', KEY).limit(1)).then(function (res) {
+      var d = res && res.data && res.data[0] && res.data[0].data;
+      if (d) { COLL = merge(COLL, d); saveLocal(); }
+      return true;
+    }, function () { return false; });
+  }
+  // read-merge-write: fetch the current row, merge ours in, write the union back.
+  function push() {
+    var c = client();
+    if (!c) { try { localStorage.setItem(LS_PEND, '1'); } catch (e) {} return Promise.resolve(false); }
+    if (_pushing) return _pushing.then(push);
+    _pushing = Promise.resolve(c.from('app_data').select('data').eq('key', KEY).limit(1)).then(function (res) {
+      var cloud = res && res.data && res.data[0] && res.data[0].data;
+      COLL = merge(cloud || blank(), COLL); saveLocal();
+      return c.from('app_data').upsert({ key: KEY, data: COLL, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    }).then(function (r) {
+      _pushing = null;
+      if (r && r.error) { try { localStorage.setItem(LS_PEND, '1'); } catch (e) {} return false; }
+      try { localStorage.removeItem(LS_PEND); } catch (e) {}
+      return true;
+    }, function () { _pushing = null; try { localStorage.setItem(LS_PEND, '1'); } catch (e) {} return false; });
+    return _pushing;
+  }
+
+  // ── current Interface Drop (published by X-Live when a host's session goes live) ──
+  var DROP = null;
+  function pullDrop() {
+    var c = client(); if (!c) return Promise.resolve(DROP);
+    return Promise.resolve(c.from('app_data').select('data').eq('key', DROP_KEY).limit(1)).then(function (res) {
+      var d = res && res.data && res.data[0] && res.data[0].data;
+      DROP = (d && Array.isArray(d.ids)) ? d : null; return DROP;
+    }, function () { return DROP; });
+  }
+  function dropPrice(id, d) {
+    d = d || DROP; var floor = Math.ceil(price(id) * 0.5);
+    var p = d && d.prices && Number(d.prices[id]);
+    return Math.max(floor, p > 0 ? Math.round(p) : price(id));
+  }
+
+  // ── precedence ──
+  function room() { return window.__pflxRoomWarp || { skin: 'default' }; }
+  function forced(r) { r = r || room(); return !!(r.forceUntil && Number(new Date(r.forceUntil)) > Date.now()); }
+  function resolve(roomSkin, data) {
+    roomSkin = roomSkin || 'default'; data = data || {};
+    if (isHost()) return roomSkin;
+    if (data.forceUntil && Number(new Date(data.forceUntil)) > Date.now()) return roomSkin;
+    var pid = myId(); if (!pid) return roomSkin;
+    var r = rec(pid), eq = r.equipped;
+    if (eq && skins()[eq] && owns(pid, eq)) return eq;
+    return roomSkin;
+  }
+  function reapply() { try { if (typeof window.pflxWarpReapply === 'function') window.pflxWarpReapply(); } catch (e) {} }
+
+  function equip(id) {
+    var pid = myId(); if (!pid) return false;
+    if (id && id !== 'default' && !owns(pid, id)) { toast('🔒 Collect this Reality Warp Interface first.', 'warn'); return false; }
+    var r = mergePlayer(rec(pid), {}); r.equipped = id === 'default' ? null : id; r.equippedAt = Date.now();
+    COLL.players[pid] = r; saveLocal(); push(); reapply();
+    if (forced()) toast('Equipped. A Reality Warp event is live, so your Interface returns when it ends.', 'info');
+    else toast(id && id !== 'default' ? '🌀 ' + ((skins()[id] || {}).name || id) + ' equipped' : 'Back to the room\'s Reality Warp', 'success');
+    render(); return true;
+  }
+
+  // ── purchases from X-Live (the Console is the only one that charges) ──
+  function reply(src, o) { try { if (src && src.postMessage) src.postMessage(JSON.stringify(o), '*'); } catch (e) {} }
+  function fromFrame(src) {
+    if (!src || src === window) return false;
+    var fs = document.querySelectorAll('iframe'); for (var i = 0; i < fs.length; i++) { if (fs[i].contentWindow === src) return true; }
+    return false;
+  }
+  var _buying = {};
+  function buy(msg, src) {
+    var pid = msg.playerId, id = msg.skinId, ack = msg.ackId || null;
+    function fail(code, text) { reply(src, { type: 'pflx_skin_result', ok: false, error: code, message: text, skinId: id, playerId: pid, ackId: ack }); }
+    if (!pid || !id || !skins()[id] || id === 'default') return fail('unknown', 'That Interface does not exist.');
+    if (pid !== myId()) return fail('identity', 'Sign in to PFLX as this player to collect Interfaces.');
+    if (isHost()) return fail('host', 'Hosts warp everyone from the Reality Warp Gallery; Interfaces are for players.');
+    if (owns(pid, id)) return fail('owned', 'Already in your collection.');
+    if (_buying[pid + ':' + id]) return fail('busy', 'Purchase already in progress.');
+    _buying[pid + ':' + id] = 1;
+    Promise.all([pullDrop(), pull()]).then(function (r) {
+      var d = r[0];
+      if (owns(pid, id)) return fail('owned', 'Already in your collection.');
+      if (d && d.ids.indexOf(id) < 0) return fail('not_in_drop', 'This Interface is not in the current Interface Drop.');
+      var cost = d ? dropPrice(id, d) : price(id);
+      var p = window.PflxDataBus ? window.PflxDataBus.get(pid) : null;
+      if (!p) return fail('player', 'Player record not found.');
+      if ((Number(p.xc) || 0) < cost) return fail('funds', 'Not enough XC. You need ' + cost.toLocaleString() + ' XC.');
+      var after = window.PflxDataBus.award(pid, { xc: -cost, source: 'lite', reason: 'lite.interface.' + id, label: 'Reality Warp Interface: ' + ((skins()[id] || {}).name || id), noMultiplier: true });
+      if (!after) return fail('charge', 'The charge did not go through. Nothing was spent.');
+      var pr = mergePlayer(rec(pid), {});
+      pr.owned[id] = { at: Date.now(), xc: cost, src: 'xlive', session: (d && d.sessionId) || msg.sessionId || null };
+      COLL.players[pid] = pr; saveLocal(); push();
+      try { if (typeof logActivity === 'function') logActivity(pid, 'interface_collected', { skin: id, xc: cost }); } catch (e) {}
+      reply(src, { type: 'pflx_skin_result', ok: true, skinId: id, playerId: pid, xc: after.xc, cost: cost, owned: Object.keys(pr.owned), ackId: ack });
+      toast('🌀 ' + ((skins()[id] || {}).name || id) + ' added to My Interfaces', 'success');
+      render();
+    }).catch(function (e) { console.warn('[interfaces] buy failed', e); fail('error', 'Something went wrong. Nothing was spent.'); })
+      .then(function () { delete _buying[pid + ':' + id]; });
+  }
+  window.addEventListener('message', function (ev) {
+    var m = ev.data; if (typeof m === 'string') { if (m.indexOf('pflx_skin_') < 0) return; try { m = JSON.parse(m); } catch (e) { return; } }
+    if (!m || typeof m.type !== 'string' || m.type.indexOf('pflx_skin_') !== 0) return;
+    if (!fromFrame(ev.source)) return;
+    if (m.type === 'pflx_skin_buy') buy(m, ev.source);
+    else if (m.type === 'pflx_skin_collection_request') {
+      var pid = m.playerId || myId(), r = rec(pid);
+      reply(ev.source, { type: 'pflx_skin_collection', playerId: pid, owned: Object.keys(r.owned || {}), equipped: r.equipped || null, ackId: m.ackId || null });
+    } else if (m.type === 'pflx_skin_equip' && m.playerId === myId()) equip(m.skinId);
+    else if (m.type === 'pflx_skin_open') open();
+  });
+
+  // ── My Interfaces UI ──
+  var UI = { f: 'all', r: 'all' };
+  function el() {
+    var e = document.getElementById('pflx-mi'); if (e) return e;
+    e = document.createElement('div'); e.id = 'pflx-mi'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-label', 'My Interfaces');
+    e.addEventListener('click', function (ev) {
+      if (ev.target === e) return close();
+      var b = ev.target.closest('[data-mi]'); if (!b) return;
+      var a = b.getAttribute('data-mi'), v = b.getAttribute('data-v');
+      if (a === 'close') close();
+      else if (a === 'f') { UI.f = v; render(); }
+      else if (a === 'r') { UI.r = v; render(); }
+      else if (a === 'equip') equip(v);
+      else if (a === 'try') tryOn(v);
+      else if (a === 'shop') { close(); if (typeof window.pflxOpenMarket === 'function') window.pflxOpenMarket('lite', { tab: 'interfaces' }); }
+    });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && e.classList.contains('open')) close(); });
+    document.body.appendChild(e); return e;
+  }
+  function card(c, pid, dropIds) {
+    var own = owns(pid, c.id), eq = rec(pid).equipped === c.id, inDrop = dropIds.indexOf(c.id) >= 0;
+    var acts = isHost() ? '<button class="mi-btn ghost" data-mi="try" data-v="' + c.id + '">PREVIEW</button>'
+      : own ? (eq ? '<button class="mi-btn ghost" data-mi="equip" data-v="default">UNEQUIP</button>' : '<button class="mi-btn" data-mi="equip" data-v="' + c.id + '">EQUIP</button>')
+        : '<button class="mi-btn ghost" data-mi="try" data-v="' + c.id + '">TRY ON</button>' + (inDrop ? '<button class="mi-btn gold" data-mi="shop">' + dropPrice(c.id).toLocaleString() + ' XC</button>' : '');
+    return '<div class="mi-c' + (own || isHost() ? '' : ' locked') + '" data-r="' + c.rarity + '"><div class="mi-in">' +
+      '<div class="mi-sw" style="--sc:' + esc(c.color) + '88">' + esc(c.icon) + (eq ? '<span class="mi-eq">EQUIPPED</span>' : '') + (own || isHost() ? '' : '<span class="mi-lock">🔒</span>') + (inDrop && !own ? '<span class="mi-dropb">IN DROP</span>' : '') + '</div>' +
+      '<div class="mi-body"><div class="mi-n">' + esc(c.name) + '</div><div class="mi-r"><span>' + c.rarity + '</span><span>' + (own && !isHost() ? 'OWNED' : '') + '</span></div><div class="mi-acts">' + acts + '</div></div></div></div>';
+  }
+  function render() {
+    var e = document.getElementById('pflx-mi'); if (!e || !e.classList.contains('open')) return;
+    var pid = myId(), all = catalog(), host = isHost();
+    var ownedN = host ? all.length : all.filter(function (c) { return owns(pid, c.id); }).length;
+    var dropIds = DROP && DROP.ids ? DROP.ids.filter(function (id) { return skins()[id]; }) : [];
+    var list = all.filter(function (c) {
+      if (UI.r !== 'all' && c.rarity !== UI.r) return false;
+      if (UI.f === 'owned') return owns(pid, c.id);
+      if (UI.f === 'locked') return !owns(pid, c.id);
+      if (UI.f === 'drop') return dropIds.indexOf(c.id) >= 0;
+      return true;
+    }).sort(function (a, b) { var oa = owns(pid, a.id) ? 0 : 1, ob = owns(pid, b.id) ? 0 : 1; return oa - ob || RANK[b.rarity] - RANK[a.rarity] || a.name.localeCompare(b.name); });
+    var p = window.PflxDataBus && pid ? window.PflxDataBus.get(pid) : null;
+    var r = room(), eqId = rec(pid).equipped;
+    var note = forced(r) ? '<div class="mi-note">⚡ A Reality Warp event is live. Everyone sees ' + esc((skins()[r.skin] || {}).name || r.skin) + ' until it ends, then your own Interface returns.</div>'
+      : host ? '<div class="mi-note info">Hosts warp everyone from the Reality Warp Gallery. Players collect these Interfaces with X-Coin from each session\'s Interface Drop in X-Live.</div>' : '';
+    var drop = dropIds.length ? '<div class="mi-drop"><div class="mi-drop-h"><b>⚡ INTERFACE DROP</b><span>' + esc(DROP.title || 'Live session') + '</span>' +
+      (host ? '' : '<button class="mi-btn gold" style="margin-left:auto" data-mi="shop">BUY IN X-LIVE</button>') + '</div><div class="mi-drop-row">' +
+      dropIds.map(function (id) { var s = skins()[id]; return '<div class="mi-dchip">' + esc(s.icon) + ' ' + esc(s.name) + ' <em>' + (owns(pid, id) && !host ? 'OWNED' : dropPrice(id).toLocaleString() + ' XC') + '</em></div>'; }).join('') + '</div></div>'
+      : '<div class="mi-note info">No Interface Drop right now. Each live session in X-Live promotes new Reality Warp Interfaces to collect.</div>';
+    var fBtns = [['all', 'All'], ['owned', 'Collected'], ['locked', 'Locked'], ['drop', 'In this drop']].map(function (f) { return '<button class="mi-f' + (UI.f === f[0] ? ' on' : '') + '" data-mi="f" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('') +
+      '<span style="width:12px"></span>' + [['all', 'Any rarity'], ['legendary', 'Legendary'], ['epic', 'Epic'], ['rare', 'Rare'], ['common', 'Common']].map(function (f) { return '<button class="mi-f' + (UI.r === f[0] ? ' on' : '') + '" data-mi="r" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('');
+    e.innerHTML = '<div class="mi-box"><button class="mi-x" data-mi="close" aria-label="Close">✕</button>' +
+      '<div class="mi-h"><div><div class="mi-t">MY INTERFACES</div><div class="mi-sub">Reality Warp Interfaces · collect them with X-Coin, equip one to make the Console yours</div></div>' +
+      '<div class="mi-stat">' + (host ? '' : '<span class="mi-pill">🪙 ' + ((p && p.xc) || 0).toLocaleString() + ' XC</span>') + '<span class="mi-pill" style="color:#bff8ff;border-color:rgba(0,240,255,.35);background:rgba(0,240,255,.07)">' + ownedN + ' / ' + all.length + ' COLLECTED</span></div></div>' +
+      '<div class="mi-prog"><i style="width:' + Math.round(100 * ownedN / Math.max(1, all.length)) + '%"></i></div>' +
+      (!host && eqId && skins()[eqId] ? '<div class="mi-sub" style="margin:-6px 0 12px">Equipped: <b style="color:#00f0ff">' + esc(skins()[eqId].icon + ' ' + skins()[eqId].name) + '</b></div>' : '') +
+      note + drop + '<div class="mi-filters">' + fBtns + '</div>' +
+      '<div class="mi-grid">' + (list.length ? list.map(function (c) { return card(c, pid, dropIds); }).join('') : '<div class="mi-empty">' + (UI.f === 'owned' ? 'No Interfaces collected yet. Watch for the Interface Drop in your next live session.' : 'Nothing matches these filters.') + '</div>') + '</div></div>';
+  }
+  function open() {
+    var e = el(); e.classList.add('open'); render();
+    Promise.all([pull(), pullDrop()]).then(render, render);
+  }
+  function close() { var e = document.getElementById('pflx-mi'); if (e) e.classList.remove('open'); }
+
+  // ── try on: paint locally for 8 s, then return to what this player should see ──
+  var TRY = null;
+  function tryOn(id) {
+    if (!skins()[id] || typeof window.pflxRealityWarp !== 'function') return;
+    endTry(true);
+    var b = document.getElementById('pflx-mi-try');
+    if (!b) { b = document.createElement('div'); b.id = 'pflx-mi-try'; document.body.appendChild(b); }
+    b.innerHTML = '<span>Trying on <b>' + esc(skins()[id].icon + ' ' + skins()[id].name) + '</b></span><span class="bar"><i></i></span><button type="button">END</button>';
+    b.querySelector('button').onclick = function () { endTry(); };
+    b.classList.add('on'); close();
+    window.pflxRealityWarp(id, true, true);
+    var i = b.querySelector('.bar i'); i.style.transition = 'none'; i.style.width = '100%';
+    setTimeout(function () { i.style.transition = 'width 8s linear'; i.style.width = '0%'; }, 30);
+    TRY = setTimeout(function () { endTry(); }, 8000);
+  }
+  function endTry(silent) {
+    if (TRY) { clearTimeout(TRY); TRY = null; }
+    var b = document.getElementById('pflx-mi-try'); if (b) b.classList.remove('on');
+    if (!silent) { reapply(); setTimeout(open, 250); }
+  }
+
+  // ── boot: sync the collection, retry a pending push, re-resolve on sign-in ──
+  function boot() {
+    pull().then(function () { reapply(); try { if (localStorage.getItem(LS_PEND)) push(); } catch (e) {} });
+    pullDrop();
+  }
+  setTimeout(boot, 1500);
+  window.addEventListener('pflx-identity-changed', function () { setTimeout(boot, 300); });
+  setInterval(function () { if (document.visibilityState === 'visible') { pullDrop().then(render); } }, 60000);
+
+  window.pflxSkins = { KEY: KEY, DROP_KEY: DROP_KEY, PRICE: PRICE, rarity: rarity, price: price, dropPrice: dropPrice, catalog: catalog,
+    merge: merge, mergePlayer: mergePlayer, owns: owns, rec: rec, equip: equip, resolve: resolve, forced: forced, buy: buy,
+    pull: pull, push: push, pullDrop: pullDrop, open: open, close: close, tryOn: tryOn, render: render,
+    _state: function () { return COLL; }, _setDrop: function (d) { DROP = d; } };
+  window.pflxOpenMyInterfaces = open;
+})();
+</script>
+
 <style id="pflx-v303-win-A">
 /* PATCH PLATFORM v303 — popup windows, batch A: afrofuturistic, cyberpunk, voidwalker, clouddesk, mechanical, collage, neonpulse, allblack, vadervoid, corporate, retrofuturistic, nintendored, metroidprime, splatoon, ps1classic, ps5cosmic */
 /* Each skin sets the v303 window variables (base, texture, frame art, glyph, title bar) plus a few extra
