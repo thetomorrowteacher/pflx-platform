@@ -5,6 +5,7 @@ const src = fs.readFileSync('/home/user/pflx-platform/preview.html', 'utf8');
 const a = src.indexOf('<!-- PATCH PLATFORM v306: Universal'), b = src.indexOf('/* ═══ /PATCH PLATFORM v306 ═══ */');
 const block = src.slice(a, src.indexOf('</script>', b) + 9);
 const bridge = fs.readFileSync('/home/user/tttps-hub/pflx-os.js', 'utf8');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const PASS = 'eyJwaWQiOiJ0ZXN0In0.c2lnbmF0dXJlLXRlc3Q';
 const host = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
 <script>window.__tier='master';window.activeSession={brand:'X'};window.pflxHostTier=()=>window.__tier;window.navigateTo=()=>{};window.pflxToast=()=>{};
@@ -24,11 +25,14 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   const ctx = await br.newContext();
   await ctx.route('**/*', r => {
     const u = r.request().url();
+    if (u.includes('/tttps-hub/logos/')) return r.fulfill({ contentType: 'image/png', body: fs.readFileSync('/home/user/tttps-hub/logos/' + u.split('/').pop()) });
+    if (u.includes('/public/')) return r.fulfill({ contentType: 'image/png', body: fs.readFileSync('/home/user/pflx-platform/public/' + decodeURIComponent(u.split('/public/')[1])) });
     if (u.startsWith('https://www.prototypeflx.com/')) return r.fulfill({ contentType: 'text/html', body: host });
     if (u.endsWith('/tttps-hub/pflx-os.js')) return r.fulfill({ contentType: 'text/javascript', body: bridge });
     if (u.includes('/tttps-hub/helm/')) return r.fulfill({ contentType: 'text/html', body: helm });
     if (u.includes('/trellis-beta/')) return r.fulfill({ contentType: 'text/html', body: trellis });
     if (u.includes('/nexus-studio-beta/')) return r.fulfill({ contentType: 'text/html', body: nexus });
+    if (u.includes('/tttps-hub/logos/') || u.includes('/public/')) return r.fulfill({ contentType: 'image/png', body: PNG });
     return r.fulfill({ status: 404, body: '' });
   });
   const p = await ctx.newPage();
@@ -71,6 +75,30 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PAS
   await p.waitForTimeout(2500);
   ok(await hf().evaluate(() => !localStorage.getItem('helmHostToken')), 'no pass handed over when not Master Host');
   await p.evaluate(() => { window.__tier = 'master'; });
+  // branding, refresh, full screen
+  await p.evaluate(() => PFLX_OS.openDashboard());
+  await p.evaluate(() => { document.querySelector('.uc-tab').click(); });
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => [...document.querySelectorAll('.uc-card img.uc-wm')].map(i => i.alt).join()) === 'Trellis,Nexus Studio,Helm,MORPHEUS', 'suite cards show each prototype\'s own wordmark');
+  const nic = await p.evaluate(() => document.querySelectorAll('.uc-card img.uc-ic').length + '/' + document.querySelectorAll('.uc-card').length + '/' + document.getElementById('pflx-uc').classList.contains('is-open') + '/' + getComputedStyle(document.querySelector('.uc-home')).display); console.log('NIC', nic); ok(nic.startsWith('6/'), 'PFLX cards show each app\'s icon');
+  ok(await p.evaluate(() => document.querySelectorAll('.uc-tab img.uc-wm').length) === 3, 'open tabs carry the app\'s wordmark');
+  ok(await p.evaluate(() => document.querySelectorAll('#pflx-xr .xr-app-h img.uc-wm').length) === 3, 'remote shows each app\'s wordmark');
+  const before = await hf().evaluate(() => window.loads);
+  await p.locator('#pflx-uc .uc-btn', { hasText: 'Refresh all' }).click();
+  await p.waitForTimeout(1500);
+  const after = await hf().evaluate(() => window.loads); console.log('LOADS', before, after); ok(after > before, 'Refresh all reloads every open app');
+  await p.locator('#pflx-uc .uc-btn', { hasText: /^Full screen$/ }).first().click();
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.fullscreenElement && document.fullscreenElement.id === 'pflx-uc'), 'Full screen puts Universal Command full screen');
+  await p.locator('#pflx-uc .uc-btn', { hasText: /^Full screen$/ }).first().click();
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => !document.fullscreenElement), 'pressing again leaves full screen');
+  await p.evaluate(() => PFLX_OS.open('helm'));
+  await p.locator('.uc-tabs .uc-btn', { hasText: 'Full screen' }).click();
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.fullscreenElement && document.fullscreenElement.tagName === 'IFRAME' && document.fullscreenElement.title === 'Helm'), 'an app tab goes full screen on its own');
+  await p.evaluate(() => document.exitFullscreen()); await p.evaluate(() => { PFLX_OS.openRemote(); document.querySelector('.uc-tab').click(); }); await p.waitForTimeout(600); await p.screenshot({ path: '/home/user/work/t/uc-home.png' });
+  await p.screenshot({ path: '/home/user/work/t/uc-v307.png' });
   console.log(pass + ' passed, ' + fail + ' failed');
   await br.close(); process.exit(fail ? 1 : 0);
 })();
