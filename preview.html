@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 310;
+      window.PFLX_PATCH   = 311;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -103541,7 +103541,64 @@ window.PFLX_HT_EXTRA = function (H) {
     msg.v = 1; msg.appId = id;
     try { s.frame.contentWindow.postMessage(msg, originOf(a.url)); return true; } catch (e) { return false; }
   }
-  function hello(id) { post(id, { type: 'pflx_os_hello', host: 'pflx', role: 'master' }); }
+  function hello(id) { post(id, { type: 'pflx_os_hello', host: 'pflx', role: 'master' }); sendSkin(id); }
+  // v311 (Ennis 16 Dec: Reality Warp Interfaces repaint Nexus Studio inside PFLX): send the active
+  // skin to embedded suite apps as { type:'pflx_os_skin', skin:{id,name,tokens} | null }. Every
+  // token is resolved to plain rgb()/gradient/box-shadow text (no url(), no var()).
+  var probe = null;
+  function col(expr) {
+    if (!probe) { probe = document.createElement('i'); probe.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none'; }
+    if (!probe.isConnected) document.body.appendChild(probe);
+    probe.style.backgroundColor = ''; probe.style.backgroundColor = expr;
+    var c = getComputedStyle(probe).backgroundColor || '';
+    var m = /^color\(srgb ([0-9.e-]+) ([0-9.e-]+) ([0-9.e-]+)(?: \/ ([0-9.e-]+))?\)$/.exec(c);   // color-mix() computes to color(srgb ...)
+    if (m) {
+      var ch = function (v) { return Math.max(0, Math.min(255, Math.round(parseFloat(v) * 255))); };
+      var al = m[4] === undefined ? 1 : Math.max(0, Math.min(1, parseFloat(m[4])));
+      c = al >= 1 ? 'rgb(' + ch(m[1]) + ', ' + ch(m[2]) + ', ' + ch(m[3]) + ')' : 'rgba(' + ch(m[1]) + ', ' + ch(m[2]) + ', ' + ch(m[3]) + ', ' + (Math.round(al * 1000) / 1000) + ')';
+    }
+    return /^rgba?\([0-9., ]+\)$/.test(c) ? c : '';
+  }
+  function skinPayload() {
+    var de = document.documentElement, id = de.getAttribute('data-pflx-skin');
+    if (!id || id === 'default') return null;
+    var meta = (window.PFLX_SKINS || {})[id] || {};
+    var light = de.getAttribute('data-pflx-light') === '1';
+    var bg = 'var(--dark-bg, #05070f)', ac = 'var(--cyan, #00f0ff)', vi = 'var(--magenta, #b400ff)';
+    var ink = light ? '#141a2a' : '#eef2ff';
+    var t = {
+      bg: col(bg), void: col('color-mix(in srgb, ' + bg + ' 70%, ' + (light ? 'white' : 'black') + ')'),
+      s1: col('var(--dark-panel, ' + bg + ')'),
+      s2: col('color-mix(in srgb, ' + bg + ' 92%, ' + ac + ')'), s3: col('color-mix(in srgb, ' + bg + ' 86%, ' + ac + ')'), s4: col('color-mix(in srgb, ' + bg + ' 78%, ' + ac + ')'),
+      line: col('var(--border-color, rgba(255,255,255,.14))'), line2: col('var(--border-glow, rgba(255,255,255,.3))'),
+      tx: col(ink), mute: col('color-mix(in srgb, ' + ink + ' 68%, transparent)'), dim: col('color-mix(in srgb, ' + ink + ' 45%, transparent)'),
+      ac: col(ac), vi: col(vi), mag: col(vi), go: col('var(--green, #22c55e)'), warn: col('var(--gold, #ffaa00)'), bad: col('#ff4d6d'),
+      ai: col('var(--ht-led2, ' + ac + ')')
+    };
+    var a1 = t.ac, a2 = t.vi, f1 = col('color-mix(in srgb, ' + ac + ' 22%, transparent)'), f2 = col('color-mix(in srgb, ' + vi + ' 22%, transparent)'),
+        n1 = col('color-mix(in srgb, ' + ac + ' 9%, transparent)'), n2 = col('color-mix(in srgb, ' + vi + ' 9%, transparent)');
+    if (a1 && a2) {
+      t.grad = 'linear-gradient(135deg, ' + a1 + ', ' + a2 + ')';
+      t.gradLine = 'linear-gradient(90deg, ' + a1 + ', ' + a2 + ')';
+      if (f1 && f2) t.gradFill = 'linear-gradient(135deg, ' + f1 + ', ' + f2 + ')';
+      if (n1 && n2) t.gradTint = 'linear-gradient(135deg, ' + n1 + ', ' + n2 + ')';
+    }
+    if (t.line2) t.glow1 = '0 0 18px ' + t.line2;
+    if (a1) t.glow2 = '0 0 40px -8px ' + a1;
+    Object.keys(t).forEach(function (k) { if (!t[k]) delete t[k]; });
+    return { id: String(id).slice(0, 40), name: String(meta.name || id).slice(0, 60), tokens: t };
+  }
+  var lastSkinKey = '';
+  function sendSkin(id) {
+    var a = byId[id]; if (!a || a.kind !== 'suite') return;
+    post(id, { type: 'pflx_os_skin', skin: skinPayload() });
+  }
+  function sendSkinAll() {
+    var k = (document.documentElement.getAttribute('data-pflx-skin') || '') + '|' + (document.documentElement.getAttribute('data-pflx-light') || '');
+    if (k === lastSkinKey) return; lastSkinKey = k;
+    Object.keys(live).forEach(sendSkin);
+  }
+  try { new MutationObserver(function () { setTimeout(sendSkinAll, 60); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-pflx-skin', 'data-pflx-light'] }); } catch (e) {}
   function cleanControls(list) {
     if (!Array.isArray(list)) return [];
     return list.slice(0, 40).filter(function (c) { return c && typeof c.id === 'string' && c.id.length <= 64 && typeof c.label === 'string'; })
@@ -103860,7 +103917,7 @@ window.PFLX_HT_EXTRA = function (H) {
 
   window.PFLX_OS = {
     APPS: APPS, open: open, openDashboard: openDashboard, close: close, openRemote: openRemote, popOut: popOut, command: command,
-    _live: live, _isMaster: isMaster
+    _live: live, _isMaster: isMaster, _skin: skinPayload
   };
   window.pflxOpenUniversalCommand = openDashboard;
 })();
