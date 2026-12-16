@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 312;
+      window.PFLX_PATCH   = 313;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -104088,6 +104088,53 @@ html[data-pflx-skin] #pflx-xr-orb { border-color: var(--ht-led, #00f0ff) !import
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 /* ═══ /PATCH PLATFORM v312 ═══ */
+</script>
+<!-- PATCH PLATFORM v313: Reality Warp skins reach X-Coin, Core Pathways, Battle Arena, DarkCampus, X-Live -->
+<script id="pflx-v313-app-skins-js">
+/* Ennis (16 Dec 03:58Z): "Reality Warp skins should also affect X-Coin, Darkcampus, X-Live,
+   Battle Arena, and Core Pathways." Sends the same pflx_os_skin message the suite apps get
+   (v311) to each PFLX app frame (iframe[data-app]), to that app's exact origin, after the
+   frame loads, when the app asks (pflx_os_skin_request), and whenever the skin changes.
+   The apps paint it with tttps-hub/pflx-skin.js. Only colours go out, never player data. */
+(function () {
+    'use strict';
+    var BASE = { xcoin: 'https://pflx-xcoin-app.vercel.app', pathways: 'https://pflx-pathway-portal.vercel.app', arena: 'https://pflx-battle-arena.vercel.app', darkcampus: 'https://pflx-darkcampus.vercel.app', lite: 'https://thetomorrowteacher.github.io/x-live' };
+    try { if (typeof APP_BASE_URLS === 'object' && APP_BASE_URLS) Object.keys(BASE).forEach(function (k) { if (APP_BASE_URLS[k]) BASE[k] = APP_BASE_URLS[k]; }); } catch (e) {}
+    function originOf(u) { try { return new URL(u).origin; } catch (e) { return ''; } }
+    function payload() { try { return window.PFLX_OS && window.PFLX_OS._skin ? window.PFLX_OS._skin() : null; } catch (e) { return null; } }
+    function frames() { return Array.prototype.slice.call(document.querySelectorAll('iframe[data-app]')).filter(function (f) { return BASE[f.getAttribute('data-app')]; }); }
+    function send(f, skin) {
+        var o = originOf(BASE[f.getAttribute('data-app')]);
+        if (!o || !f.contentWindow) return;
+        try { f.contentWindow.postMessage({ type: 'pflx_os_skin', v: 1, skin: skin }, o); } catch (e) {}
+    }
+    var lastKey = null;
+    function sendAll(force) {
+        var de = document.documentElement, k = (de.getAttribute('data-pflx-skin') || '') + '|' + (de.getAttribute('data-pflx-light') || '');
+        if (!force && k === lastKey) return; lastKey = k;
+        var s = payload(); frames().forEach(function (f) { send(f, s); });
+    }
+    window.pflxSendAppSkins = function () { sendAll(true); };
+    function hook(f) {
+        if (f.__pflxSkinHook) return; f.__pflxSkinHook = true;
+        f.addEventListener('load', function () { setTimeout(function () { send(f, payload()); }, 50); });
+    }
+    window.addEventListener('message', function (ev) {
+        var d = ev.data;
+        if (!d || typeof d !== 'object' || d.type !== 'pflx_os_skin_request' || d.v !== 1) return;
+        var f = frames().filter(function (x) { return x.contentWindow === ev.source; })[0];
+        if (!f || ev.origin !== originOf(BASE[f.getAttribute('data-app')])) return;
+        send(f, payload());
+    });
+    function boot() {
+        frames().forEach(hook);
+        try { new MutationObserver(function () { setTimeout(function () { sendAll(false); }, 60); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-pflx-skin', 'data-pflx-light'] }); } catch (e) {}
+        setInterval(function () { frames().forEach(hook); }, 3000);
+        sendAll(true);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+/* ═══ /PATCH PLATFORM v313 ═══ */
 </script>
 </body>
 </html>
