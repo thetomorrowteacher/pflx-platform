@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 315;
+      window.PFLX_PATCH   = 316;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -103712,6 +103712,9 @@ window.PFLX_HT_EXTRA = function (H) {
       var f = h('iframe', { class: 'uc-frame', title: a.name, src: a.url, allow: 'clipboard-read; clipboard-write; fullscreen; microphone; camera; autoplay; display-capture', referrerpolicy: 'strict-origin-when-cross-origin' });
       live[id] = { frame: f, connected: false, controls: [], status: '' };
       live[id].ready = new Promise(function (r) { f.addEventListener('load', r, { once: true }); }); // v315 -- loading screen waits on it
+      f.addEventListener('load', function () { // v316 -- no PFLX loading screen on this load: the app may start its opening scene now
+        setTimeout(function () { if (live[id] && !live[id].holdReveal) post(id, { type: 'pflx_os_reveal' }); }, 50);
+      });
       f.addEventListener('load', function () { live[id] && (live[id].connected = false, live[id].controls = []); hello(id); setTimeout(function () { hello(id); }, 1500); render(); });
       bodyEl.appendChild(f);
       saveOpen();
@@ -103745,7 +103748,14 @@ window.PFLX_HT_EXTRA = function (H) {
       if (fresh || (live[id] && !live[id].connected && live[id].ready)) {
         setTimeout(function () {
           var ready = live[id] && live[id].ready ? live[id].ready : Promise.resolve();
-          var done = false, end = function () { if (done) return; done = true; setTimeout(function () { L.hide(); }, 300); };
+          if (live[id]) live[id].holdReveal = true;
+          // v316 -- Ennis (16 Dec): "those apps may have an opening animation scene. I still want to see that
+          // when loading is done." The loading screen ends as soon as the app has loaded; once PFLX's closing
+          // cover + reveal are over (~0.8 s) the app gets {type:'pflx_os_reveal'} and starts its opening scene.
+          var done = false, end = function () {
+            if (done) return; done = true; L.hide();
+            setTimeout(function () { if (!live[id]) return; live[id].holdReveal = false; post(id, { type: 'pflx_os_reveal' }); }, 800);
+          };
           L.showUntilReady(id, ready, 6000);
           ready.then(end); setTimeout(end, 6000);
         }, 0);
