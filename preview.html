@@ -104138,5 +104138,217 @@ html[data-pflx-skin] #pflx-xr-orb { border-color: var(--ht-led, #00f0ff) !import
 })();
 /* ═══ /PATCH PLATFORM v313 ═══ */
 </script>
+<!-- PATCH PLATFORM v314: Warp Motion -- loading-scene transitions, window + nav animation, per-skin sounds -->
+<style id="pflx-v314-warp-motion">
+/* Ennis (16 Dec): "Add more animations into PFLX along with SFX which should change with Reality
+   Warp" + "The animations should also come with the transition of the loading scenes".
+   Uses the v302 motion families on html[data-pflx-motion] (glide glitch mech pixel scan pop drift);
+   the default skin gets its own clean "core" motion. Reduced motion turns all of it off. */
+
+/* ── loading scene: the screen arrives ── */
+.pflx-loading-screen.active { animation: lsInCore .38s cubic-bezier(.2,.8,.2,1) both; }
+.pflx-loading-screen.active .pflx-loading-content > * { animation: lsItemCore .5s cubic-bezier(.2,.8,.2,1) both; }
+.pflx-loading-screen.active .pflx-loading-content > :nth-child(2) { animation-delay: .07s; }
+.pflx-loading-screen.active .pflx-loading-content > :nth-child(3) { animation-delay: .12s; }
+.pflx-loading-screen.active .pflx-loading-content > :nth-child(4) { animation-delay: .17s; }
+@keyframes lsInCore { from { opacity: 0; } }
+@keyframes lsItemCore { from { opacity: 0; translate: 0 12px; } }
+
+html[data-pflx-motion="glide"] .pflx-loading-screen.active { animation: lsInGlide .42s cubic-bezier(.6,0,.2,1) both; }
+@keyframes lsInGlide { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+html[data-pflx-motion="glide"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxGlideIn; animation-duration: .55s; }
+
+html[data-pflx-motion="glitch"] .pflx-loading-screen.active { animation: lsInGlitch .36s steps(5, end) both; }
+@keyframes lsInGlitch { 0% { opacity: 0; clip-path: inset(45% 0 45% 0); } 30% { opacity: 1; clip-path: inset(20% 0 60% 0); translate: -8px 0; } 55% { clip-path: inset(60% 0 5% 0); translate: 6px 0; } 80% { clip-path: inset(0 0 30% 0); translate: -2px 0; } 100% { clip-path: inset(0 0 0 0); translate: 0 0; } }
+html[data-pflx-motion="glitch"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxGlitchIn; animation-duration: .34s; animation-timing-function: steps(4, end); }
+html[data-pflx-motion="glitch"] .pflx-loading-screen.active .pflx-loading-text { animation: fxGlitchIn .34s steps(4, end) both, lsRgb 2.6s steps(1, end) .6s infinite; }
+@keyframes lsRgb { 0%, 92%, 100% { text-shadow: none; translate: 0 0; } 94% { text-shadow: -3px 0 var(--magenta, #ff2a6d), 3px 0 var(--cyan, #05d9e8); translate: 2px 0; } 97% { text-shadow: 2px 0 var(--magenta, #ff2a6d), -2px 0 var(--cyan, #05d9e8); translate: -1px 0; } }
+
+html[data-pflx-motion="mech"] .pflx-loading-screen.active { animation: lsInMech .5s cubic-bezier(.6,0,.3,1) both; }
+@keyframes lsInMech { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+html[data-pflx-motion="mech"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxMechIn; animation-duration: .5s; animation-delay: .18s; }
+html[data-pflx-motion="mech"] .pflx-loading-screen.active .pflx-loading-bar-track { animation: lsBarMech .45s cubic-bezier(.3,1.5,.5,1) .3s both; transform-origin: left center; }
+@keyframes lsBarMech { from { scale: 0 1; } }
+
+html[data-pflx-motion="pixel"] .pflx-loading-screen.active { animation: lsInPixel .32s steps(4, end) both; }
+@keyframes lsInPixel { from { opacity: 0; filter: contrast(2) saturate(0); } }
+html[data-pflx-motion="pixel"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxPixelIn; animation-duration: .3s; animation-timing-function: steps(3, end); }
+html[data-pflx-motion="pixel"] .pflx-loading-screen.active .pflx-loading-bar-fill { transition-timing-function: steps(8, end) !important; }
+
+html[data-pflx-motion="scan"] .pflx-loading-screen.active { animation: lsInScan .5s linear both; }
+@keyframes lsInScan { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+html[data-pflx-motion="scan"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxScanIn; animation-duration: .5s; }
+
+html[data-pflx-motion="pop"] .pflx-loading-screen.active { animation: lsInPop .45s cubic-bezier(.3,1.4,.5,1) both; }
+@keyframes lsInPop { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(80% at 50% 50%); } }
+html[data-pflx-motion="pop"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxPopIn; animation-duration: .45s; }
+
+html[data-pflx-motion="drift"] .pflx-loading-screen.active { animation: lsInDrift .7s ease-out both; }
+@keyframes lsInDrift { from { opacity: 0; filter: blur(14px); } }
+html[data-pflx-motion="drift"] .pflx-loading-screen.active .pflx-loading-content > * { animation-name: fxDriftIn; animation-duration: .8s; }
+
+/* ── loading scene: ambient motion while it waits ── */
+.pflx-loading-screen.active::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+html[data-pflx-motion="scan"] .pflx-loading-screen.active::after,
+html:not([data-pflx-motion]) .pflx-loading-screen.active::after {
+  background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--ht-led, var(--cyan, #00f0ff)) 14%, transparent) 49%, color-mix(in srgb, var(--ht-led, var(--cyan, #00f0ff)) 45%, transparent) 50%, transparent 51%) no-repeat;
+  background-size: 100% 40vh; animation: lsSweep 2.8s linear infinite;
+}
+@keyframes lsSweep { from { background-position: 0 -40vh; } to { background-position: 0 110vh; } }
+html[data-pflx-motion="pixel"] .pflx-loading-screen.active::after { background-image: linear-gradient(color-mix(in srgb, var(--ht-led, var(--cyan)) 10%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--ht-led, var(--cyan)) 10%, transparent) 1px, transparent 1px); background-size: 24px 24px; animation: lsBlink 1.2s steps(2, end) infinite; }
+@keyframes lsBlink { 50% { opacity: .35; } }
+html[data-pflx-motion="glide"] .pflx-loading-screen.active::after,
+html[data-pflx-motion="drift"] .pflx-loading-screen.active::after,
+html[data-pflx-motion="pop"] .pflx-loading-screen.active::after { background: radial-gradient(ellipse at 50% 50%, transparent 40%, color-mix(in srgb, var(--ht-led, var(--cyan)) 16%, transparent) 100%); animation: lsBreathe 2.4s ease-in-out infinite; }
+@keyframes lsBreathe { 50% { opacity: .35; } }
+html[data-pflx-motion="mech"] .pflx-loading-screen.active::after { background: repeating-linear-gradient(90deg, transparent 0 60px, color-mix(in srgb, var(--ht-led, var(--cyan)) 8%, transparent) 60px 62px); animation: lsTrack 1.6s linear infinite; }
+@keyframes lsTrack { to { background-position: 62px 0; } }
+html[data-pflx-motion="glitch"] .pflx-loading-screen.active::after { background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 2px, transparent 2px 4px); animation: lsBlink 3.1s steps(1, end) infinite; }
+
+/* ── loading scene: the reveal into the next view (built by JS) ── */
+.pflx-lsout { position: fixed; inset: 0; z-index: 149999; pointer-events: none; overflow: hidden; --lo1: var(--ht-led, var(--cyan, #00f0ff)); --lo2: var(--ht-led2, var(--gold, var(--lo1))); --lobg: var(--dark-bg, #060a16); }
+.pflx-lsout > i, .pflx-lsout > b { position: absolute; display: block; }
+.pflx-lsout-core { background: var(--lobg); animation: loCore .42s ease-out forwards; }
+@keyframes loCore { to { opacity: 0; scale: 1.04; } }
+.pflx-lsout-glide { background: var(--lobg); border-left: 3px solid var(--lo1); box-shadow: -18px 0 40px -10px var(--lo1); animation: loGlide .5s cubic-bezier(.6,0,.2,1) forwards; }
+@keyframes loGlide { to { translate: 102% 0; } }
+.pflx-lsout-glitch > i { left: 0; right: 0; background: var(--lobg); border-top: 1px solid var(--lo1); animation: loSlice .42s steps(4, end) forwards; }
+.pflx-lsout-glitch > i:nth-child(even) { border-top-color: var(--lo2); }
+@keyframes loSlice { 30% { translate: -6% 0; } 60% { translate: 8% 0; opacity: .7; } 100% { translate: 110% 0; opacity: 0; } }
+.pflx-lsout-mech > i, .pflx-lsout-mech > b { left: 0; right: 0; height: 50.5%; background: repeating-linear-gradient(90deg, #1b1f26 0 38px, #2a303a 38px 42px), #1b1f26; }
+.pflx-lsout-mech > i { top: 0; border-bottom: 4px solid var(--lo1); animation: loDoorT .55s cubic-bezier(.6,0,.3,1) .08s forwards; }
+.pflx-lsout-mech > b { bottom: 0; border-top: 4px solid var(--lo2); animation: loDoorB .55s cubic-bezier(.6,0,.3,1) .08s forwards; }
+@keyframes loDoorT { to { translate: 0 -101%; } }
+@keyframes loDoorB { to { translate: 0 101%; } }
+.pflx-lsout-pixel { display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: repeat(8, 1fr); }
+.pflx-lsout-pixel > i { position: static; background: var(--lobg); animation: loPix .45s steps(2, end) forwards; }
+.pflx-lsout-pixel > i:nth-child(5n) { background: var(--lo1); }
+@keyframes loPix { to { opacity: 0; } }
+.pflx-lsout-scan { background: linear-gradient(180deg, var(--lobg) 0 calc(100% - 3px), var(--lo1) calc(100% - 3px)); animation: loScan .5s linear forwards; box-shadow: 0 6px 30px -4px var(--lo1); }
+@keyframes loScan { to { translate: 0 -102%; } }
+.pflx-lsout-pop { background: radial-gradient(circle at 50% 50%, transparent 0, transparent var(--lr, 0%), var(--lo1) calc(var(--lr, 0%) + .6%), var(--lobg) calc(var(--lr, 0%) + 2%)); animation: loIris .5s cubic-bezier(.4,0,.2,1) forwards; }
+@property --lr { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@keyframes loIris { to { --lr: 100%; } }
+.pflx-lsout-drift { background: color-mix(in srgb, var(--lobg) 92%, transparent); backdrop-filter: blur(12px); animation: loVeil .7s ease-out forwards; }
+@keyframes loVeil { to { opacity: 0; backdrop-filter: blur(0); } }
+
+/* ── windows open with the skin's motion (v303 .pflx-win backdrops) ── */
+@keyframes winInCore { from { opacity: 0; scale: .97; } }
+html .pflx-win-backdrop > .pflx-win { animation: winInCore .26s cubic-bezier(.2,.8,.2,1) both; }
+html[data-pflx-motion="glide"] .pflx-win-backdrop > .pflx-win { animation: fxGlideIn .32s cubic-bezier(.2,.8,.2,1) both; }
+html[data-pflx-motion="glitch"] .pflx-win-backdrop > .pflx-win { animation: fxGlitchIn .3s steps(4, end) both; }
+html[data-pflx-motion="mech"] .pflx-win-backdrop > .pflx-win { animation: fxMechIn .42s cubic-bezier(.3,1.5,.5,1) both; }
+html[data-pflx-motion="pixel"] .pflx-win-backdrop > .pflx-win { animation: fxPixelIn .24s steps(3, end) both; }
+html[data-pflx-motion="scan"] .pflx-win-backdrop > .pflx-win { animation: fxScanIn .36s linear both; }
+html[data-pflx-motion="pop"] .pflx-win-backdrop > .pflx-win { animation: fxPopIn .36s both; }
+html[data-pflx-motion="drift"] .pflx-win-backdrop > .pflx-win { animation: fxDriftIn .5s ease-out both; }
+
+/* ── entrances also cover Home Base: hub tiles + suite tiles ── */
+html.pflx-fx-enter[data-pflx-motion] #home-app-hub-grid > button { animation-duration: .5s; animation-fill-mode: backwards; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+html.pflx-fx-enter[data-pflx-motion="glide"] #home-app-hub-grid > button { animation-name: fxGlideIn; }
+html.pflx-fx-enter[data-pflx-motion="glitch"] #home-app-hub-grid > button { animation-name: fxGlitchIn; animation-duration: .32s; animation-timing-function: steps(4, end); }
+html.pflx-fx-enter[data-pflx-motion="mech"] #home-app-hub-grid > button { animation-name: fxMechIn; }
+html.pflx-fx-enter[data-pflx-motion="pixel"] #home-app-hub-grid > button { animation-name: fxPixelIn; animation-duration: .3s; animation-timing-function: steps(3, end); }
+html.pflx-fx-enter[data-pflx-motion="scan"] #home-app-hub-grid > button { animation-name: fxScanIn; }
+html.pflx-fx-enter[data-pflx-motion="pop"] #home-app-hub-grid > button { animation-name: fxPopIn; }
+html.pflx-fx-enter[data-pflx-motion="drift"] #home-app-hub-grid > button { animation-name: fxDriftIn; animation-duration: .7s; }
+html.pflx-fx-enter[data-pflx-motion] #home-app-hub-grid > button:nth-child(2) { animation-delay: .04s; }
+html.pflx-fx-enter[data-pflx-motion] #home-app-hub-grid > button:nth-child(3) { animation-delay: .08s; }
+html.pflx-fx-enter[data-pflx-motion] #home-app-hub-grid > button:nth-child(4) { animation-delay: .12s; }
+html.pflx-fx-enter[data-pflx-motion] #home-app-hub-grid > button:nth-child(5) { animation-delay: .16s; }
+html.pflx-fx-enter[data-pflx-motion] #home-app-hub-grid > button:nth-child(n+6) { animation-delay: .2s; }
+
+/* ── the active app in the top bar pulses in the skin's LED colour (outline only, so each
+      skin's own active-button design is untouched) ── */
+html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; outline-offset: 3px; animation: navPulse 3.2s ease-in-out infinite; }
+@keyframes navPulse { 0%, 100% { outline-color: transparent; outline-offset: 5px; } 50% { outline-color: color-mix(in srgb, var(--ht-led, var(--cyan)) 60%, transparent); outline-offset: 2px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pflx-loading-screen.active, .pflx-loading-screen.active *, .pflx-loading-screen.active::after,
+  .pflx-win-backdrop > .pflx-win, #home-app-hub-grid > button, .toolbar .nav-btn.active { animation: none !important; }
+  .pflx-lsout { display: none !important; }
+}
+</style>
+<script id="pflx-v314-warp-motion-js">
+/* Loading-scene reveal + skin sounds. When a loading screen finishes, the next view is revealed
+   with the skin's motion family (doors, iris, scan, slices, pixels, wipe, veil) and the skin's own
+   transition sound. Windows that open play the skin's "open" sound. Default skin: the clean "core"
+   reveal and no extra sound (its locked sounds stay as they are). The UI-sound toggle and
+   reduced motion still win. */
+(function () {
+    'use strict';
+    var root = document.documentElement;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function fam() { return root.getAttribute('data-pflx-motion') || 'core'; }
+    function skinClip(slot) {
+        var p = (window.PFLX_SKIN_FX || {})[root.getAttribute('data-pflx-skin') || ''];
+        return p ? p[slot] : null;
+    }
+    // play a skin clip from the PFLX Sound Library through the shared UI player
+    function play(slot, gain) {
+        var id = skinClip(slot); if (!id) return;
+        var CAT = { click: '01_UI_Clicks', blip: '02_UI_Blips', glitch: '03_Glitch_Data_Pulses', transition: '07_Transitions_Swells', riser: '05_Risers', powerdown: '06_Power_Downs' };
+        var dir = CAT[id.split('_')[0]]; if (!dir) return;
+        var map = window.PFLX_UI_SFX || {}, keep = map.__v314;
+        try {
+            if (typeof window.pflxUiSfxPlay !== 'function') return;
+            map.__v314 = 'pflx-library/' + dir + '/' + id + '.mp3';
+            window.pflxUiSfxPlay('__v314', gain);
+        } catch (e) {} finally { if (keep === undefined) delete map.__v314; else map.__v314 = keep; }
+    }
+    window.pflxWarpMotionPlay = play;
+
+    function reveal() {
+        if (!document.body) return;
+        var f = fam();
+        if (!reduce) {
+            var o = document.createElement('div');
+            o.className = 'pflx-lsout pflx-lsout-' + f;
+            if (f === 'glitch') for (var i = 0; i < 8; i++) { var s = document.createElement('i'); s.style.top = (i * 12.5) + '%'; s.style.height = '12.6%'; s.style.animationDelay = (((i * 3) % 8) * 28) + 'ms'; o.appendChild(s); }
+            if (f === 'pixel') for (var j = 0; j < 96; j++) { var q = document.createElement('i'); q.style.animationDelay = (((j * 53) % 97) * 3) + 'ms'; o.appendChild(q); }
+            if (f === 'mech') { o.appendChild(document.createElement('i')); o.appendChild(document.createElement('b')); }
+            document.body.appendChild(o);
+            setTimeout(function () { if (o.parentNode) o.remove(); }, 1100);
+        }
+        try { if (typeof window.pflxSkinFxEnter === 'function') window.pflxSkinFxEnter(); } catch (e) {}
+        play(4, 0.32); // the skin's warp/transition clip, quieter than a real warp
+    }
+    window.pflxWarpMotionReveal = reveal;
+
+    var wasActive = false;
+    function watchLoading() {
+        var ls = document.getElementById('pflx-loading-screen');
+        if (!ls) return false;
+        wasActive = ls.classList.contains('active');
+        new MutationObserver(function () {
+            var now = ls.classList.contains('active');
+            if (wasActive && !now) reveal();
+            wasActive = now;
+        }).observe(ls, { attributes: true, attributeFilter: ['class'] });
+        return true;
+    }
+
+    // windows: the skin's tab/open sound when a popup backdrop appears
+    var lastOpen = 0;
+    function watchWindows() {
+        new MutationObserver(function (recs) {
+            for (var i = 0; i < recs.length; i++) {
+                var t = recs[i].target;
+                if (recs[i].type === 'attributes' && t.classList && t.classList.contains('pflx-win-backdrop') && t.offsetParent !== null) { opened(); return; }
+                var n = recs[i].addedNodes;
+                if (n) for (var j = 0; j < n.length; j++) if (n[j].nodeType === 1 && n[j].classList && n[j].classList.contains('pflx-win-backdrop')) { opened(); return; }
+            }
+        }).observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['class'], subtree: true });
+    }
+    function opened() { var now = Date.now(); if (now - lastOpen < 400) return; lastOpen = now; play(3, 0.28); }
+
+    function boot() {
+        if (!watchLoading()) { var tries = 0, t = setInterval(function () { if (watchLoading() || ++tries > 20) clearInterval(t); }, 500); }
+        watchWindows();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+/* ═══ /PATCH PLATFORM v314 ═══ */
+</script>
 </body>
 </html>
