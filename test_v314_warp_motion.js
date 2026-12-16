@@ -1,4 +1,4 @@
-// v314: loading-scene reveal follows the skin's motion family; cleans up; reduced motion = none.
+// v314/v315: loading-scene reveal follows the skin's motion family; cleans up; reduced motion = none.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const R = '/home/user/pflx-platform';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('PASS', m); } else { fail++; console.log('FAIL', m); } };
@@ -17,7 +17,7 @@ async function run(reduced) {
     await p.evaluate(() => { PFLX_LOADING.show('xcoin', 600); });
     await p.waitForTimeout(250);
     const inAnim = await p.evaluate(() => getComputedStyle(document.getElementById('pflx-loading-screen')).animationName);
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(820 /* v315: the closing cover adds 320ms */);
     const ov = await p.evaluate(() => { const o = document.querySelector('.pflx-lsout'); return o ? o.className.replace('pflx-lsout pflx-lsout-', '') : 'none'; });
     await p.waitForTimeout(1300);
     res[skin] = { inAnim, ov, left: await p.evaluate(() => document.querySelectorAll('.pflx-lsout').length) };

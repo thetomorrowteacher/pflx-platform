@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 314;
+      window.PFLX_PATCH   = 315;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -26852,7 +26852,11 @@
                 // 'lite' on purpose per v1.111 -- only this display label
                 // was missing).
                 'lite': 'X-LIVE',
-                'settings': 'SETTINGS'
+                'settings': 'SETTINGS',
+                // v315 -- the TTT Prototype Suite apps opened in Universal Command
+                'helm': 'HELM',
+                'trellis': 'TRELLIS',
+                'nexus-studio': 'NEXUS STUDIO'
             },
 
             logos: {
@@ -26868,7 +26872,10 @@
                 // navigating into X-Live (Ennis-reported via annotated
                 // screenshot of this exact loading screen).
                 'lite': 'public/X-Live Icon.png',
-                'settings': 'public/PFLX Core Flat 6.png'
+                'settings': 'public/PFLX Core Flat 6.png',
+                'helm': 'public/suite-helm-icon.png',
+                'trellis': 'public/suite-trellis-icon.png',
+                'nexus-studio': 'public/suite-nexus-studio-icon.png'
             },
 
             init() {
@@ -103667,7 +103674,7 @@ window.PFLX_HT_EXTRA = function (H) {
     homeEl.appendChild(h('div', { class: 'uc-grid' }, APPS.filter(function (a) { return a.kind === 'pflx'; }).map(card)));
   }
   function tab(id, label, dot, name) {
-    var t = h('button', { class: 'uc-tab', type: 'button', role: 'tab', 'aria-selected': String(current === id), onclick: function () { show(id); } }, [dot || null, label]);
+    var t = h('button', { class: 'uc-tab', type: 'button', role: 'tab', 'aria-selected': String(current === id), onclick: function () { if (id !== 'home' && id !== current) suiteLoading(id); show(id); } }, [dot || null, label]);
     if (id !== 'home') {
       var x = h('span', { class: 'uc-x', role: 'button', 'aria-label': 'Close ' + (name || ''), title: 'Close', text: '✕',
         onclick: function (e) { e.stopPropagation(); closeApp(id); } });
@@ -103704,6 +103711,7 @@ window.PFLX_HT_EXTRA = function (H) {
     if (!live[id]) {
       var f = h('iframe', { class: 'uc-frame', title: a.name, src: a.url, allow: 'clipboard-read; clipboard-write; fullscreen; microphone; camera; autoplay; display-capture', referrerpolicy: 'strict-origin-when-cross-origin' });
       live[id] = { frame: f, connected: false, controls: [], status: '' };
+      live[id].ready = new Promise(function (r) { f.addEventListener('load', r, { once: true }); }); // v315 -- loading screen waits on it
       f.addEventListener('load', function () { live[id] && (live[id].connected = false, live[id].controls = []); hello(id); setTimeout(function () { hello(id); }, 1500); render(); });
       bodyEl.appendChild(f);
       saveOpen();
@@ -103720,8 +103728,29 @@ window.PFLX_HT_EXTRA = function (H) {
     var a = byId[id]; if (!a) return;
     if (a.kind === 'pflx') { close(); try { if (typeof window.navigateTo === 'function') window.navigateTo(a.view); } catch (e) {} return; }
     if (a.kind === 'window') { window.open(a.url, 'pflx-os-' + id, 'noopener'); return; }
-    if (!root || !root.classList.contains('is-open')) openDashboard();
+    var wasOpen = root && root.classList.contains('is-open');
+    if (!isMaster()) { openDashboard(); return; }
+    if (!wasOpen || current !== id) suiteLoading(id, !live[id]);
+    if (!wasOpen) openDashboard();
     openSuite(id);
+  }
+  // PATCH PLATFORM v315 -- Ennis (16 Dec): "Add the loading screen transition between the new prototype
+  // apps". Opening or switching to Helm, Trellis or Nexus Studio plays the PFLX loading screen (with
+  // the skin's entry/exit transitions). A fresh app waits for its frame to load (max 6 s); one that is
+  // already open gets a short pass. PFLX_LOADING is the Console's own loading engine.
+  function suiteLoading(id, fresh) {
+    var L; try { L = PFLX_LOADING; } catch (e) { return; }
+    if (!L || typeof L.show !== 'function') return;
+    try {
+      if (fresh || (live[id] && !live[id].connected && live[id].ready)) {
+        setTimeout(function () {
+          var ready = live[id] && live[id].ready ? live[id].ready : Promise.resolve();
+          var done = false, end = function () { if (done) return; done = true; setTimeout(function () { L.hide(); }, 300); };
+          L.showUntilReady(id, ready, 6000);
+          ready.then(end); setTimeout(end, 6000);
+        }, 0);
+      } else L.show(id, 900);
+    } catch (e) {}
   }
   function openDashboard() {
     if (!isMaster()) { toast('Universal Command is for the Master Host.'); return; }
@@ -104138,8 +104167,8 @@ html[data-pflx-skin] #pflx-xr-orb { border-color: var(--ht-led, #00f0ff) !import
 })();
 /* ═══ /PATCH PLATFORM v313 ═══ */
 </script>
-<!-- PATCH PLATFORM v314: Warp Motion -- loading-scene transitions, window + nav animation, per-skin sounds -->
-<style id="pflx-v314-warp-motion">
+<!-- PATCH PLATFORM v315: Warp Motion -- loading-scene transitions, window + nav animation, per-skin sounds -->
+<style id="pflx-v315-warp-motion">
 /* Ennis (16 Dec): "Add more animations into PFLX along with SFX which should change with Reality
    Warp" + "The animations should also come with the transition of the loading scenes".
    Uses the v302 motion families on html[data-pflx-motion] (glide glitch mech pixel scan pop drift);
@@ -104269,7 +104298,7 @@ html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; 
   .pflx-lsout { display: none !important; }
 }
 </style>
-<script id="pflx-v314-warp-motion-js">
+<script id="pflx-v315-warp-motion-js">
 /* Loading-scene reveal + skin sounds. When a loading screen finishes, the next view is revealed
    with the skin's motion family (doors, iris, scan, slices, pixels, wipe, veil) and the skin's own
    transition sound. Windows that open play the skin's "open" sound. Default skin: the clean "core"
@@ -104289,12 +104318,12 @@ html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; 
         var id = skinClip(slot); if (!id) return;
         var CAT = { click: '01_UI_Clicks', blip: '02_UI_Blips', glitch: '03_Glitch_Data_Pulses', transition: '07_Transitions_Swells', riser: '05_Risers', powerdown: '06_Power_Downs' };
         var dir = CAT[id.split('_')[0]]; if (!dir) return;
-        var map = window.PFLX_UI_SFX || {}, keep = map.__v314;
+        var map = window.PFLX_UI_SFX || {}, keep = map.__v315;
         try {
             if (typeof window.pflxUiSfxPlay !== 'function') return;
-            map.__v314 = 'pflx-library/' + dir + '/' + id + '.mp3';
-            window.pflxUiSfxPlay('__v314', gain);
-        } catch (e) {} finally { if (keep === undefined) delete map.__v314; else map.__v314 = keep; }
+            map.__v315 = 'pflx-library/' + dir + '/' + id + '.mp3';
+            window.pflxUiSfxPlay('__v315', gain);
+        } catch (e) {} finally { if (keep === undefined) delete map.__v315; else map.__v315 = keep; }
     }
     window.pflxWarpMotionPlay = play;
 
@@ -104348,7 +104377,193 @@ html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; 
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
-/* ═══ /PATCH PLATFORM v314 ═══ */
+/* ═══ /PATCH PLATFORM v315 ═══ */
+</script>
+<!-- PATCH PLATFORM v315: loading screens open AND close with a transition; "Update ready" pop-up -->
+<style id="pflx-v315-ls-ends">
+/* Ennis (16 Dec 04:56Z): "There should be a transition animation at the beginning and at the end of
+   loading screen animations". BEGINNING: an LED edge rides the screen's entrance wipe (.pflx-lsin).
+   END: a cover closes over the loading screen in the skin's motion (.pflx-lsclose: doors shut, iris
+   closes, panel wipes in, slices, pixels, scan, veil), then the v315 reveal opens it onto the next
+   view. Both use the skin's LED colours; reduced motion turns them off. */
+.pflx-lsin, .pflx-lsclose { position: fixed; inset: 0; z-index: 150002; pointer-events: none; overflow: hidden;
+  --lo1: var(--ht-led, var(--cyan, #00f0ff)); --lo2: var(--ht-led2, var(--gold, var(--lo1))); --lobg: var(--dark-bg, #060a16); }
+.pflx-lsin > i, .pflx-lsin > b, .pflx-lsclose > i, .pflx-lsclose > b { position: absolute; display: block; }
+
+/* beginning: the LED edge of the entrance */
+.pflx-lsin-core > i { left: 0; right: 0; top: 0; height: 2px; background: var(--lo1); box-shadow: 0 0 24px 4px var(--lo1); animation: liDown .42s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes liDown { to { top: 100%; opacity: 0; } }
+.pflx-lsin-glide > i { top: 0; bottom: 0; left: 0; width: 3px; background: var(--lo1); box-shadow: 0 0 30px 6px var(--lo1); animation: liRight .42s cubic-bezier(.6,0,.2,1) forwards; }
+@keyframes liRight { to { left: 100%; } }
+.pflx-lsin-scan > i { left: 0; right: 0; top: 0; height: 3px; background: var(--lo1); box-shadow: 0 0 30px 6px var(--lo1); animation: liDown .5s linear forwards; }
+.pflx-lsin-mech > i, .pflx-lsin-mech > b { left: 0; right: 0; top: 50%; height: 4px; background: var(--lo1); box-shadow: 0 0 22px 4px var(--lo1); }
+.pflx-lsin-mech > i { animation: liUp .5s cubic-bezier(.6,0,.3,1) forwards; }
+.pflx-lsin-mech > b { background: var(--lo2); animation: liDown .5s cubic-bezier(.6,0,.3,1) forwards; }
+@keyframes liUp { to { top: 0; opacity: .2; } }
+.pflx-lsin-pop > i { left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 3px solid var(--lo1); box-shadow: 0 0 24px var(--lo1); animation: liRing .5s cubic-bezier(.3,1.2,.5,1) forwards; }
+@keyframes liRing { to { scale: 260; opacity: 0; border-width: .1px; } }
+.pflx-lsin-glitch > i { left: 0; right: 0; height: 6px; background: var(--lo1); mix-blend-mode: screen; animation: liFlick .36s steps(3, end) forwards; }
+.pflx-lsin-glitch > i:nth-child(even) { background: var(--lo2); }
+@keyframes liFlick { 0% { translate: -30% 0; } 50% { translate: 20% 0; opacity: .8; } 100% { translate: 120% 0; opacity: 0; } }
+.pflx-lsin-pixel { background-image: linear-gradient(var(--lo1) 2px, transparent 2px), linear-gradient(90deg, var(--lo1) 2px, transparent 2px); background-size: 48px 48px; opacity: .5; animation: liPix .34s steps(3, end) forwards; }
+@keyframes liPix { to { opacity: 0; } }
+.pflx-lsin-drift { background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--lo1) 30%, transparent), transparent 70%); animation: liBloom .7s ease-out forwards; }
+@keyframes liBloom { from { opacity: 1; scale: .6; } to { opacity: 0; scale: 1.4; } }
+
+/* end: the cover that closes over the loading screen (the reveal then opens it) */
+.pflx-lsclose-core { background: var(--lobg); animation: lcFade .3s ease-in both; }
+@keyframes lcFade { from { opacity: 0; } }
+.pflx-lsclose-drift { background: color-mix(in srgb, var(--lobg) 92%, transparent); backdrop-filter: blur(12px); animation: lcFade .34s ease-in both; }
+.pflx-lsclose-glide { background: var(--lobg); border-right: 3px solid var(--lo1); box-shadow: 18px 0 40px -10px var(--lo1); animation: lcGlide .3s cubic-bezier(.6,0,.2,1) both; }
+@keyframes lcGlide { from { translate: -102% 0; } }
+.pflx-lsclose-scan { background: linear-gradient(0deg, var(--lobg) 0 calc(100% - 3px), var(--lo1) calc(100% - 3px)); box-shadow: 0 6px 30px -4px var(--lo1); animation: lcScan .3s linear both; }
+@keyframes lcScan { from { translate: 0 -102%; } }
+.pflx-lsclose-mech > i, .pflx-lsclose-mech > b { left: 0; right: 0; height: 50.5%; background: repeating-linear-gradient(90deg, #1b1f26 0 38px, #2a303a 38px 42px), #1b1f26; }
+.pflx-lsclose-mech > i { top: 0; border-bottom: 4px solid var(--lo1); animation: lcDoorT .3s cubic-bezier(.7,0,.9,.6) both; }
+.pflx-lsclose-mech > b { bottom: 0; border-top: 4px solid var(--lo2); animation: lcDoorB .3s cubic-bezier(.7,0,.9,.6) both; }
+@keyframes lcDoorT { from { translate: 0 -101%; } }
+@keyframes lcDoorB { from { translate: 0 101%; } }
+.pflx-lsclose-pop { background: radial-gradient(circle at 50% 50%, transparent 0, transparent var(--lc, 100%), var(--lo1) calc(var(--lc, 100%) + .6%), var(--lobg) calc(var(--lc, 100%) + 2%)); animation: lcIris .32s cubic-bezier(.6,0,.8,.4) both; }
+@property --lc { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+@keyframes lcIris { from { --lc: 100%; } to { --lc: -3%; } }
+.pflx-lsclose-glitch > i { left: 0; right: 0; background: var(--lobg); border-top: 1px solid var(--lo1); animation: lcSlice .3s steps(4, end) both; }
+.pflx-lsclose-glitch > i:nth-child(even) { border-top-color: var(--lo2); animation-name: lcSlice2; }
+@keyframes lcSlice { from { translate: -110% 0; } 60% { translate: 6% 0; } }
+@keyframes lcSlice2 { from { translate: 110% 0; } 60% { translate: -6% 0; } }
+.pflx-lsclose-pixel { display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: repeat(8, 1fr); }
+.pflx-lsclose-pixel > i { position: static; background: var(--lobg); animation: lcPix .28s steps(2, end) both; }
+.pflx-lsclose-pixel > i:nth-child(5n) { background: var(--lo1); }
+@keyframes lcPix { from { opacity: 0; } }
+/* the loading content steps back while the cover closes */
+.pflx-loading-screen.pflx-ls-leaving .pflx-loading-content { transition: opacity .28s ease-in, scale .28s ease-in, filter .28s; opacity: 0; scale: .95; filter: blur(3px); }
+
+/* "Update ready" pop-up (skinned through the v303 .pflx-win look where a skin is on) */
+#pflx-update-pop { position: fixed; right: 18px; bottom: 18px; z-index: 999990; max-width: 330px; padding: 14px 16px; border-radius: 12px;
+  background: color-mix(in srgb, var(--dark-bg, #0a0f1e) 94%, transparent); color: #e8f1ff; border: 1px solid color-mix(in srgb, var(--ht-led, var(--cyan, #00f0ff)) 55%, transparent);
+  box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 24px -8px var(--ht-led, var(--cyan, #00f0ff)); font: 13px/1.4 system-ui, sans-serif; animation: upIn .4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes upIn { from { opacity: 0; translate: 0 16px; } }
+#pflx-update-pop .up-t { font-weight: 800; letter-spacing: .08em; font-size: 12px; color: var(--ht-led, var(--cyan, #00f0ff)); text-transform: uppercase; }
+#pflx-update-pop .up-s { margin: 4px 0 10px; opacity: .85; }
+#pflx-update-pop .up-row { display: flex; gap: 8px; justify-content: flex-end; }
+#pflx-update-pop button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; border: 1px solid color-mix(in srgb, var(--ht-led, var(--cyan, #00f0ff)) 45%, transparent); background: transparent; color: inherit; }
+#pflx-update-pop button.up-go { background: var(--ht-led, var(--cyan, #00f0ff)); color: #05070f; border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .pflx-lsin, .pflx-lsclose { display: none !important; } #pflx-update-pop { animation: none; } .pflx-loading-screen.pflx-ls-leaving .pflx-loading-content { transition: none; } }
+</style>
+<script id="pflx-v315-ls-ends-js">
+(function () {
+    'use strict';
+    var root = document.documentElement;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function fam() { return root.getAttribute('data-pflx-motion') || 'core'; }
+    function layer(cls, f) {
+        var o = document.createElement('div');
+        o.className = cls + ' ' + cls + '-' + f;
+        if (f === 'glitch') for (var i = 0; i < 8; i++) { var s = document.createElement('i'); s.style.top = (i * 12.5) + '%'; s.style.height = cls === 'pflx-lsin' ? '6px' : '12.6%'; s.style.animationDelay = (((i * 3) % 8) * (cls === 'pflx-lsin' ? 30 : 16)) + 'ms'; o.appendChild(s); }
+        if (f === 'pixel' && cls === 'pflx-lsclose') for (var j = 0; j < 96; j++) { var q = document.createElement('i'); q.style.animationDelay = (((j * 53) % 97) * 1.6) + 'ms'; o.appendChild(q); }
+        if (f === 'mech') { o.appendChild(document.createElement('i')); o.appendChild(document.createElement('b')); }
+        if (f === 'core' || f === 'glide' || f === 'scan' || f === 'pop') if (cls === 'pflx-lsin') o.appendChild(document.createElement('i'));
+        document.body.appendChild(o);
+        return o;
+    }
+
+    // ── beginning: an LED edge rides in with the screen ──
+    function intro() {
+        if (reduce || !document.body) return;
+        var o = layer('pflx-lsin', fam());
+        setTimeout(function () { o.remove(); }, 800);
+        try { window.pflxWarpMotionPlay && window.pflxWarpMotionPlay(3, 0.24); } catch (e) {}
+    }
+
+    // ── end: hide() waits for the cover to close, then the v315 reveal opens it ──
+    var L = null; try { L = PFLX_LOADING; } catch (e) {}
+    var leaving = null, cover = null;
+    function cancelLeave() {
+        if (leaving) { clearTimeout(leaving); leaving = null; }
+        if (cover) { cover.remove(); cover = null; }
+        if (L && L.screen) L.screen.classList.remove('pflx-ls-leaving');
+    }
+    if (L && typeof L.hide === 'function' && !L.__v315) {
+        L.__v315 = true;
+        var origHide = L.hide, origShow = L.show, origUntil = L.showUntilReady;
+        L.hide = function () {
+            var self = this, scr = self.screen;
+            if (reduce || !scr || !scr.classList.contains('active') || !document.body) { cancelLeave(); return origHide.apply(self, arguments); }
+            if (leaving) return; // already closing
+            var args = arguments;
+            scr.classList.add('pflx-ls-leaving');
+            cover = layer('pflx-lsclose', fam());
+            leaving = setTimeout(function () {
+                leaving = null;
+                scr.classList.remove('pflx-ls-leaving');
+                origHide.apply(self, args);         // the v315 observer starts the reveal here
+                var c = cover; cover = null;
+                setTimeout(function () { if (c) c.remove(); }, 40); // the reveal is underneath by now
+            }, 320);
+        };
+        if (origShow) L.show = function () { cancelLeave(); return origShow.apply(this, arguments); };
+        if (origUntil) L.showUntilReady = function () { cancelLeave(); return origUntil.apply(this, arguments); };
+    }
+    function watch() {
+        var ls = document.getElementById('pflx-loading-screen'); if (!ls) return false;
+        var was = ls.classList.contains('active');
+        new MutationObserver(function () { var now = ls.classList.contains('active'); if (now && !was) intro(); was = now; })
+            .observe(ls, { attributes: true, attributeFilter: ['class'] });
+        return true;
+    }
+
+    // ── "Update ready" pop-up ──
+    // Ennis (16 Dec 04:57Z): "Is it possible for an indicator to pop up for a full site refresh when there
+    // is an update?" Reads only the first few KB of the live page (PFLX_PATCH sits near the top), every
+    // 3 minutes and whenever the tab comes back into view. A newer patch -> pop-up with Refresh now / Later.
+    var mine = Number(window.PFLX_PATCH) || 0, laterUntil = 0, busy = false;
+    function readPatch() {
+        var url = location.origin + '/preview.html?v=' + Date.now();
+        return fetch(url, { cache: 'no-store', headers: { Range: 'bytes=0-8191' } }).then(function (r) {
+            if (!r.ok || !r.body) return 0;
+            var rd = r.body.getReader(), dec = new TextDecoder(), txt = '';
+            function pump() {
+                return rd.read().then(function (c) {
+                    if (c.value) txt += dec.decode(c.value, { stream: true });
+                    var m = txt.match(/window\.PFLX_PATCH\s*=\s*(\d+)/);
+                    if (m || c.done || txt.length > 65536) { try { rd.cancel(); } catch (e) {} return m ? Number(m[1]) : 0; }
+                    return pump();
+                });
+            }
+            return pump();
+        }).catch(function () { return 0; });
+    }
+    function pop(n) {
+        if (document.getElementById('pflx-update-pop')) { document.querySelector('#pflx-update-pop .up-s b').textContent = 'Patch ' + n; return; }
+        var d = document.createElement('div');
+        d.id = 'pflx-update-pop'; d.className = 'pflx-win'; d.setAttribute('role', 'status');
+        d.innerHTML = '<div class="up-t">Update ready</div><div class="up-s"><b></b> is live. Refresh to load the new version.</div>' +
+            '<div class="up-row"><button type="button" class="up-later">Later</button><button type="button" class="up-go">Refresh now</button></div>';
+        d.querySelector('.up-s b').textContent = 'Patch ' + n;
+        d.querySelector('.up-later').onclick = function () { laterUntil = Date.now() + 15 * 60 * 1000; d.remove(); };
+        d.querySelector('.up-go').onclick = function () {
+            try { window.pflxUiSfxPlay && window.pflxUiSfxPlay('click'); } catch (e) {}
+            var u = new URL(location.href); u.searchParams.set('pflx_r', String(n)); location.replace(u.toString());
+        };
+        document.body.appendChild(d);
+        try { window.pflxWarpMotionPlay && window.pflxWarpMotionPlay(3, 0.3); } catch (e) {}
+    }
+    function check() {
+        if (busy || !mine || document.hidden || Date.now() < laterUntil || !/^https?:$/.test(location.protocol)) return;
+        busy = true;
+        readPatch().then(function (n) { busy = false; if (n > mine && Date.now() >= laterUntil) pop(n); });
+    }
+    window.pflxCheckForUpdate = check;
+    // tidy the ?pflx_r= marker the refresh added
+    try { var u0 = new URL(location.href); if (u0.searchParams.has('pflx_r')) { u0.searchParams.delete('pflx_r'); history.replaceState(history.state, '', u0.toString()); } } catch (e) {}
+
+    function boot() {
+        if (!watch()) { var t = 0, iv = setInterval(function () { if (watch() || ++t > 20) clearInterval(iv); }, 500); }
+        setTimeout(check, 60 * 1000);
+        setInterval(check, 3 * 60 * 1000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(check, 1500); });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
 </script>
 </body>
 </html>
