@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 311;
+      window.PFLX_PATCH   = 312;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -103973,6 +103973,121 @@ html[data-pflx-skin] #pflx-xr-orb { border-color: var(--ht-led, #00f0ff) !import
     }
     if (document.body) boot(); else document.addEventListener('DOMContentLoaded', boot);
 })();
+</script>
+<!-- PATCH PLATFORM v312: Helm, Trellis and Nexus Studio sit beside the PFLX apps (Master Host only) -->
+<style id="pflx-v312-suite-nav">
+  .toolbar .nav-btn.pflx-suite-nav { position: relative; }
+  .toolbar .nav-btn.pflx-suite-nav::after { content: ''; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--suite-c, #38bdf8); box-shadow: 0 0 6px var(--suite-c, #38bdf8); opacity: .85; }
+  .pflx-suite-nav-sep { width: 1px; align-self: stretch; margin: 8px 4px; background: linear-gradient(to bottom, transparent, var(--border-color, rgba(0,240,255,.35)), transparent); }
+  #home-app-hub-grid > button.pflx-suite-tile .pflx-suite-tag { position: absolute; top: 10px; right: 10px; font: 700 9px/1 'Share Tech Mono', monospace; letter-spacing: .14em; padding: 4px 6px; border-radius: 6px; border: 1px solid currentColor; opacity: .8; }
+</style>
+<script id="pflx-v312-suite-nav-js">
+/* Ennis (16 Dec): "Helm, Trellis, and Nexus Studio should be options along side the PFLX apps
+   in the master host dashboard only." Adds them to the top app bar and the Home Base app hub,
+   for the Master Host only (hidden in mimic mode and for every other role). They open in
+   Universal Command over the pflx_os bridge (PFLX_OS.open). */
+(function () {
+    'use strict';
+    var SUITE = [
+        { id: 'helm', name: 'Helm', icon: 'public/suite-helm-icon.png', c: '#f8fafc', desc: 'Learning console for live classes. Run sessions, checkpoints and the review queue, connected to PFLX.' },
+        { id: 'trellis', name: 'Trellis', icon: 'public/suite-trellis-icon.png', c: '#4ade80', desc: 'Curriculum and professional development. Plan courses and PD, connected to PFLX.' },
+        { id: 'nexus-studio', name: 'Nexus Studio', icon: 'public/suite-nexus-studio-icon.png', c: '#38bdf8', desc: 'Digital media production studio for art, sound, video, 3D and games, connected to PFLX.' }
+    ];
+    function isMaster() { try { return !!(window.PFLX_OS && window.PFLX_OS._isMaster && window.PFLX_OS._isMaster()); } catch (e) { return false; } }
+    function openSuite(id) {
+        try { if (typeof window.pflxPlaySfx === 'function') window.pflxPlaySfx('click'); } catch (e) {}
+        if (window.PFLX_OS && typeof window.PFLX_OS.open === 'function') window.PFLX_OS.open(id);
+    }
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+
+    function navButtons(nav) {
+        var anchor = nav.querySelector('.nav-btn[data-view="darkcampus"]');
+        if (!anchor) return;
+        var sep = document.createElement('div'); sep.className = 'pflx-suite-nav-sep'; sep.setAttribute('data-suite-nav', '1');
+        var frag = [sep];
+        SUITE.forEach(function (a) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'nav-btn pflx-suite-nav';
+            b.setAttribute('data-suite', a.id);
+            b.setAttribute('data-suite-nav', '1');
+            b.title = a.name + ' (Master Host)';
+            b.style.setProperty('--suite-c', a.c);
+            b.innerHTML = '<img src="' + a.icon + '" alt="' + esc(a.name) + '">';
+            // capture-phase so the generic nav-btn binding (navigateTo(dataset.view)) never sees it
+            b.addEventListener('click', function (e) { e.stopImmediatePropagation(); e.preventDefault(); openSuite(a.id); }, true);
+            frag.push(b);
+        });
+        var after = anchor;
+        frag.forEach(function (n) { after.parentNode.insertBefore(n, after.nextSibling); after = n; });
+    }
+
+    function hubTiles(grid) {
+        SUITE.forEach(function (a) {
+            var t = document.createElement('button');
+            t.type = 'button';
+            t.className = 'pflx-suite-tile';
+            t.setAttribute('data-suite', a.id);
+            t.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;' +
+                'padding:24px 16px 18px;border-radius:16px;cursor:pointer;text-align:center;min-height:200px;' +
+                'background:linear-gradient(160deg,rgba(255,255,255,0.03),rgba(0,0,0,0.25));' +
+                'border:1px solid ' + a.c + '30;color:#e0e6ff;transition:box-shadow 0.18s ease, border-color 0.18s ease;';
+            t.innerHTML =
+                '<span class="pflx-suite-tag" style="color:' + a.c + '">SUITE</span>' +
+                '<div class="pflx-app-hub-inner" style="display:flex;flex-direction:column;align-items:center;gap:14px;transition:transform 0.18s ease;">' +
+                    '<div style="width:104px;height:104px;display:flex;align-items:center;justify-content:center;">' +
+                        '<img src="' + a.icon + '" alt="' + esc(a.name) + '" style="width:92px;height:92px;object-fit:contain;filter:drop-shadow(0 4px 16px ' + a.c + '66);">' +
+                    '</div>' +
+                    '<div style="font-family:\'Orbitron\',sans-serif;font-size:13px;font-weight:800;letter-spacing:0.12em;color:#e0e6ff;text-transform:uppercase;">' + esc(a.name) + '</div>' +
+                '</div>' +
+                '<div class="pflx-app-hub-desc" style="position:absolute;left:10px;right:10px;bottom:10px;font-family:\'Jura\',sans-serif;font-size:11px;line-height:1.4;color:rgba(224,230,255,0.92);background:rgba(5,8,16,0.92);border:1px solid ' + a.c + '55;border-radius:10px;padding:8px 10px;opacity:0;transform:translateY(4px);transition:opacity .18s ease, transform .18s ease;pointer-events:none;">' + esc(a.desc) + '</div>';
+            var hide = null;
+            t.onmouseenter = function () {
+                if (hide) { clearTimeout(hide); hide = null; }
+                var i = t.querySelector('.pflx-app-hub-inner'); if (i) i.style.transform = 'translateY(-2px)';
+                t.style.boxShadow = '0 10px 28px ' + a.c + '33'; t.style.borderColor = a.c + '88';
+                var d = t.querySelector('.pflx-app-hub-desc'); if (d) { d.style.opacity = '1'; d.style.transform = 'translateY(0)'; }
+            };
+            t.onmouseleave = function () {
+                if (hide) clearTimeout(hide);
+                hide = setTimeout(function () {
+                    var i = t.querySelector('.pflx-app-hub-inner'); if (i) i.style.transform = '';
+                    t.style.boxShadow = ''; t.style.borderColor = a.c + '30';
+                    var d = t.querySelector('.pflx-app-hub-desc'); if (d) { d.style.opacity = '0'; d.style.transform = 'translateY(4px)'; }
+                    hide = null;
+                }, 80);
+            };
+            t.onclick = function () { openSuite(a.id); };
+            grid.appendChild(t);
+        });
+    }
+
+    function sync() {
+        var m = isMaster();
+        var nav = document.querySelector('.toolbar .toolbar-nav');
+        if (nav) {
+            var has = nav.querySelector('[data-suite-nav]');
+            if (m && !has) navButtons(nav);
+            if (!m && has) nav.querySelectorAll('[data-suite-nav]').forEach(function (n) { n.remove(); });
+        }
+        var grid = document.getElementById('home-app-hub-grid');
+        if (grid) {
+            var tiles = grid.querySelectorAll('.pflx-suite-tile');
+            // the hub re-renders with innerHTML = '' so tiles vanish on refresh; put them back after the PFLX tiles
+            if (m && !tiles.length && grid.children.length) hubTiles(grid);
+            if (!m && tiles.length) tiles.forEach(function (n) { n.remove(); });
+        }
+    }
+    window.pflxSuiteNavSync = sync;
+    function boot() {
+        sync();
+        setInterval(sync, 2000);
+        var g = document.getElementById('home-app-hub-grid');
+        if (g) new MutationObserver(function () { if (!g.querySelector('.pflx-suite-tile') && isMaster() && g.children.length) sync(); }).observe(g, { childList: true });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+/* ═══ /PATCH PLATFORM v312 ═══ */
 </script>
 </body>
 </html>
