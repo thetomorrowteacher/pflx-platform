@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 317;
+      window.PFLX_PATCH   = 318;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -27483,6 +27483,7 @@
 
             const viewEl = document.querySelector(`.${viewMap[viewName] || 'home-view'}`);
             if (viewEl) viewEl.classList.add('active');
+            [60, 900].forEach(function (ms) { setTimeout(function () { try { if (typeof xbotRefreshAbilities === 'function') xbotRefreshAbilities(); } catch (e) {} }, ms); }); // v318 app-aware X-Bot chips
 
             const navBtn = document.querySelector(`[data-view="${viewName}"]`);
             if (navBtn) navBtn.classList.add('active');
@@ -64520,12 +64521,9 @@ function ppRenderCheckpoints(el) {
                 const role = activeSession ? (activeSession.role || 'Student') : 'Student';
                 const cohort = activeSession ? (activeSession.cohort || 'PlayerPool') : 'PlayerPool';
                 const isHost = role.toLowerCase() === 'admin' || role.toLowerCase() === 'host';
-                const currentView = document.querySelector('.view:not([style*="display: none"])');
                 let viewName = 'dashboard';
-                if (currentView) {
-                    const cls = Array.from(currentView.classList).find(c => c.endsWith('-view'));
-                    if (cls) viewName = cls.replace('-view', '');
-                }
+                try { viewName = ({ home: 'dashboard', lite: 'X-Live', xcoin: 'X-Coin', pathways: 'Core Pathways', arena: 'Battle Arena', darkcampus: 'DarkCampus' })[xbotCurrentApp()] || xbotCurrentApp(); } catch (e) {}
+                try { var _xc = (window.xbotAppContext || {})[xbotCurrentApp()]; if (_xc) viewName += ' (on screen: ' + JSON.stringify(_xc) + ')'; } catch (e) {}
 
                 // ── Shared platform knowledge (both roles) ──
                 const platformCore = `You are X-Bot — the AI engine at the heart of PFLX (Prototype FLX).
@@ -64736,7 +64734,8 @@ CURRENT USER STATE:
 ${nextRank ? `- Next Rank: ${nextRank.name} at ${nextRank.xcUnlock.toLocaleString()} XC (${(nextRank.xcUnlock - xc).toLocaleString()} XC to go)` : '- MAX RANK ACHIEVED — Partner level!'}
 - Role: ${isHost ? 'Host/Admin' : role}
 - Cohort: ${cohort}
-- Currently Viewing: ${viewName}`;
+- Currently Viewing: ${viewName}
+- You are the only assistant in PFLX: when Core Pathways is open you are the pathway guide (choosing a pathway, what each station teaches, earning Signature Badges); when X-Coin is open you are the X-Coin coach (prioritising tasks, deadlines, logging work in the X-Tracker, levelling up); in Battle Arena you explain modes and rules.`;
 
                 // ── Navigation + rules ──
                 const navAndRules = `
@@ -66703,6 +66702,63 @@ RESPONSE RULES:
         // abilities (Study Buddy / Explain This / Quest Hint / Writing Coach)
         // light up. Hosts keep the classic basics. Abilities send a safety-
         // wrapped preset through the normal respond() path.
+        // ── v318 X-Bot has all features (Ennis, 18 Dec 2026: "There shouldn't be separate AI helpers.
+        // X-Bot should have all features.") Core Pathways' compass chat and X-Coin's "PFLX Coach" are
+        // retired; their chips live here and show when that app is open. ──
+        function xbotCurrentApp() {
+            var v = document.querySelector('.view.active');
+            if (!v) return 'home';
+            var c = Array.prototype.find.call(v.classList, function (x) { return /-view$/.test(x) && x !== 'view'; });
+            return c ? c.replace(/-view$/, '') : 'home';
+        }
+        window.xbotCurrentApp = xbotCurrentApp;
+        function xbotOpenXCoinPath(path) {
+            try { navigateTo('xcoin'); } catch (e) {}
+            setTimeout(function () {
+                var f = document.getElementById('xcoin-frame');
+                if (!f || !f.src) return;
+                try { var u = new URL(f.src); u.pathname = path; f.src = u.toString(); } catch (e) {}
+            }, 400);
+        }
+        function xbotAppChips(app, isHost) {
+            var who = isHost ? 'host' : 'player';
+            var ctx = function (t) { return t + ' (I am a ' + who + ' and I have ' + ({ pathways: 'Core Pathways', xcoin: 'X-Coin', arena: 'Battle Arena' }[app] || 'PFLX') + ' open.)'; };
+            if (app === 'pathways') return isHost ? [
+                { label: '🗺 Pathway overview', send: ctx('Give me a quick overview of the Core Pathways and how players move through stations.'), offline: '🗺 Core Pathways are skill-tree maps. Each pathway has stations (courses) players unlock in order; finishing a station earns XC and moves the route forward. Use Portal View to see every pathway at once.' },
+                { label: '👥 Assigning players', send: ctx('How do I assign players to a pathway?'), offline: '👥 Players pick a primary pathway during onboarding. To change it, open the player in Mission Control or X-Coin and set their pathway; Core Pathways follows it on their next visit.' },
+                { label: '🏅 Badge strategy', send: ctx('Suggest a badge strategy for pathway milestones.'), offline: '🏅 Tie Primary badges to first stations, Premium to mid-route projects, and Signature badges to finishing a pathway. Award them from X-Coin so XC and badges stay in sync.' }
+            ] : [
+                { label: '🧭 Which pathway fits me?', send: ctx('Help me choose which Core Pathway fits me. Ask me two quick questions first.'), offline: '🧭 Pick the one that matches what you like making: videos and podcasts → Content Creator; games → Game Designer; 3D worlds → 3D Modeler; art and UI → Digital Artist; beats → Sound Designer; code and AI → CS/AI Specialist.' },
+                { label: '📘 What will I learn here?', send: ctx('What will I learn on the pathway I have open, station by station?'), offline: '📘 Each station on the map is a course. Tap a station to see its lessons, tools and deliverables. Finish it to unlock the next one and earn XC.' },
+                { label: '🏅 Earn Signature Badges', send: ctx('How do I earn Signature Badges on my pathway?'), offline: '🏅 Signature Badges come from finishing pathway milestones and showing your work. Complete stations, submit your deliverables in X-Coin, and your host approves the badge.' }
+            ];
+            if (app === 'xcoin') return isHost ? [
+                { label: '✅ Pending approvals', send: ctx('What should I check first in my pending X-Coin approvals?'), offline: '✅ Open X-Coin → Approvals. Clear oldest submissions first, then anything tied to a checkpoint deadline.' },
+                { label: '⚠️ Who is at risk?', send: ctx('Which players look at risk this checkpoint, and what should I do?'), offline: '⚠️ Look for players with no submissions this checkpoint or a falling XC trend in X-Coin. A quick check-in or a small side quest usually gets them moving.' }
+            ] : [
+                { label: '⚡ X-Tracker', run: function () { xbotOpenXCoinPath('/player/submit'); return '⚡ Opening the X-Tracker in X-Coin so you can log your work.'; } },
+                { label: '📌 Prioritize my work', send: ctx('Help me prioritize my tasks this week. Ask what I have due if you need to.'), offline: '📌 Do what is due soonest first, then what is worth the most XC, then anything that unlocks the next station. Log each one in the X-Tracker as you finish it.' },
+                { label: '⏰ Deadlines', send: ctx('What deadlines should I watch this checkpoint?'), offline: '⏰ Checkpoints close every two weeks. Open Tasks in X-Coin to see what is due, and submit before the checkpoint deadline to avoid fines.' },
+                { label: '📈 How to level up', send: ctx('How do I level up my rank faster?'), action: 'rank' }
+            ];
+            if (app === 'arena') return isHost ? [] : [
+                { label: '🎮 Which mode should I play?', send: ctx('Which Battle Arena mode should I play, given my level?'), offline: '🎮 New to the Arena? Start in Side Quests to practise without risking XC, then try Creator Showdown or a Live Play event when your host opens one.' },
+                { label: '📜 Battle rules', send: ctx('Explain the Battle Arena rules, wagers and how XC is won or lost.'), offline: '📜 Victory rewards XC and defeat costs it. Wagers are set per battle, and practice modes like the Danger Room never touch your XC.' }
+            ];
+            return [];
+        }
+        window.xbotAppChips = xbotAppChips;
+        // What each embedded app says is on screen (Core Pathways posts pflx_xbot_context). Titles and counts only.
+        window.xbotAppContext = window.xbotAppContext || {};
+        window.addEventListener('message', function (ev) {
+            try {
+                var m = ev.data; if (!m || m.type !== 'pflx_xbot_context' || typeof m.app !== 'string') return;
+                if (!/^https:\/\/(pflx-[a-z-]+\.vercel\.app|thetomorrowteacher\.github\.io)$/.test(ev.origin)) return;
+                var c = JSON.stringify(m.context || {}); if (c.length > 4000) return;
+                window.xbotAppContext[m.app] = JSON.parse(c);
+            } catch (e) {}
+        });
+
         function xbotRefreshAbilities() {
             var qa = document.getElementById('xbot-quick-actions');
             if (!qa) return;
@@ -66716,11 +66772,12 @@ RESPONSE RULES:
                 if (ab) ab.onclick = function () { byo.openConnect(); };
                 return;
             }
-            var chips = [
+            // v318: app-aware chips first (the helpers Core Pathways and X-Coin used to ship on their own)
+            var chips = xbotAppChips(xbotCurrentApp(), !isPlayer).concat([
                 { label: '📊 My Progress', action: 'progress' },
                 { label: '🎯 Missions', action: 'missions' },
                 { label: '🏆 My Rank', action: 'rank' }
-            ];
+            ]);
             if (isPlayer && activated && byo && byo.enabledAbilities) {
                 // only the abilities the host enabled for this cohort
                 byo.enabledAbilities().forEach(function (a) { chips.push({ label: a.label, send: a.send }); });
@@ -66731,6 +66788,7 @@ RESPONSE RULES:
             Array.prototype.forEach.call(qa.querySelectorAll('[data-chip]'), function (b) {
                 b.onclick = async function () {
                     var c = chips[parseInt(b.getAttribute('data-chip'), 10)];
+                    if (c.run) { xbotAddMessage(c.label, true); var said = ''; try { said = c.run() || ''; } catch (e) {} if (said) xbotAddMessage(said, false); return; }
                     xbotAddMessage(c.label, true);
                     qa.style.display = 'none';
                     xbotShowTyping();
@@ -66742,7 +66800,7 @@ RESPONSE RULES:
                             xbotAddMessage(result.text, false, result.model);
                             if (xbotVoiceActive || xbotCurrentMode === 'voice') xbotSpeak(result.text);
                         } else {
-                            var resp = (c.action && XBOT_STATIC[c.action]) ? XBOT_STATIC[c.action]() : XBOT_STATIC.default(c.label);
+                            var resp = c.offline ? c.offline : (c.action && XBOT_STATIC[c.action]) ? XBOT_STATIC[c.action]() : XBOT_STATIC.default(c.label);
                             xbotRemoveTyping();
                             xbotAddMessage(resp, false);
                         }
