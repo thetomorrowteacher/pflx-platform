@@ -64523,6 +64523,7 @@ function ppRenderCheckpoints(el) {
                 const isHost = role.toLowerCase() === 'admin' || role.toLowerCase() === 'host';
                 let viewName = 'dashboard';
                 try { viewName = ({ home: 'dashboard', lite: 'X-Live', xcoin: 'X-Coin', pathways: 'Core Pathways', arena: 'Battle Arena', darkcampus: 'DarkCampus' })[xbotCurrentApp()] || xbotCurrentApp(); } catch (e) {}
+                try { var _xc = (window.xbotAppContext || {})[xbotCurrentApp()]; if (_xc) viewName += ' (on screen: ' + JSON.stringify(_xc) + ')'; } catch (e) {}
 
                 // ── Shared platform knowledge (both roles) ──
                 const platformCore = `You are X-Bot — the AI engine at the heart of PFLX (Prototype FLX).
@@ -66747,6 +66748,16 @@ RESPONSE RULES:
             return [];
         }
         window.xbotAppChips = xbotAppChips;
+        // What each embedded app says is on screen (Core Pathways posts pflx_xbot_context). Titles and counts only.
+        window.xbotAppContext = window.xbotAppContext || {};
+        window.addEventListener('message', function (ev) {
+            try {
+                var m = ev.data; if (!m || m.type !== 'pflx_xbot_context' || typeof m.app !== 'string') return;
+                if (!/^https:\/\/(pflx-[a-z-]+\.vercel\.app|thetomorrowteacher\.github\.io)$/.test(ev.origin)) return;
+                var c = JSON.stringify(m.context || {}); if (c.length > 4000) return;
+                window.xbotAppContext[m.app] = JSON.parse(c);
+            } catch (e) {}
+        });
 
         function xbotRefreshAbilities() {
             var qa = document.getElementById('xbot-quick-actions');
