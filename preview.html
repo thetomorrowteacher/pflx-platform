@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 320;
+      window.PFLX_PATCH   = 321;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -15763,6 +15763,7 @@
         </div>
       </div>
       <div class="pftk-right">
+        <button id="pftk-pause" type="button" aria-pressed="false" aria-label="Pause news ticker" title="Pause news ticker" onclick="pflxTickerTogglePause()">&#10074;&#10074;</button>
         <button id="ticker-settings-btn" title="Ticker settings" onclick="pflxTickerSettingsOpen()"
           style="display:none;flex-shrink:0;background:transparent;border:none;color:rgba(255,255,255,0.5);cursor:pointer;font-size:14px;padding:0 10px;">⚙</button>
         <div class="pftk-logo"><img src="public/pflx-ticker-logo.png" alt="PFLX"></div>
@@ -16005,7 +16006,9 @@
             var block = new Array(k + 1).join(html);
             el.innerHTML = block + block;
             // Scroll at a steady ~70px/s regardless of how many cards there are
-            el.style.animationDuration = Math.max(30, Math.round((one * k) / 70)) + 's';
+            // v320: half speed (~35px/s) when the device asks for reduced motion
+            var _slow = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 2 : 1;
+            el.style.animationDuration = (Math.max(30, Math.round((one * k) / 70)) * _slow) + 's';
             _lastRender = Date.now();
         }
 
@@ -105016,6 +105019,11 @@ html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; 
 .toolbar .nav-btn .nav-lbl { display: block; font: 600 11px/1 'Rajdhani', sans-serif; letter-spacing: .4px; color: #8a92b0; white-space: nowrap; max-width: 78px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .toolbar .nav-btn.active .nav-lbl, .toolbar .nav-btn:hover .nav-lbl { color: var(--cyan, #00f0ff); }
 .toolbar .toolbar-status .status-label { white-space: nowrap; }
+#pftk-pause { align-self: center; flex: none; margin: 0 6px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(0,240,255,.45); background: rgba(0,240,255,.10); color: var(--cyan, #00f0ff); font: 700 12px/1 'Orbitron', sans-serif; letter-spacing: -1px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+#pftk-pause:hover { background: rgba(0,240,255,.2); }
+#pftk-pause:focus-visible { outline: 2px solid var(--cyan, #00f0ff); outline-offset: 2px; }
+#persistentTicker.pftk-paused .ticker-scroll-content { animation-play-state: paused !important; }
+@media (max-width: 640px) { #pftk-pause { width: 32px; height: 32px; margin: 0 4px; } }
 @media (min-width: 1200px) { .toolbar .toolbar-status .status-item { flex-shrink: 0; min-width: max-content; } }
 @media (min-width: 901px) and (max-width: 1439px) { .toolbar .beta-badge { display: none !important; } .toolbar .toolbar-branding img { height: 20px !important; } .toolbar .nav-btn { min-width: 42px; padding: 4px 4px 3px !important; } .toolbar .toolbar-status .status-item { padding: 3px 7px !important; } }
 @media (min-width: 901px) and (max-width: 1199px) { .toolbar .toolbar-branding, .toolbar .toolbar-profile .profile-info { display: none !important; } }
@@ -105044,6 +105052,22 @@ html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; 
 }
 </style>
 <script id="pflx-topbar-v320-js">
+// v320: tap to pause / play the bottom news ticker (remembered on this device)
+window.pflxTickerTogglePause = function (force) {
+  var bar = document.getElementById('persistentTicker'), b = document.getElementById('pftk-pause');
+  if (!bar || !b) return;
+  var on = typeof force === 'boolean' ? force : !bar.classList.contains('pftk-paused');
+  bar.classList.toggle('pftk-paused', on);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  var lbl = on ? 'Play news ticker' : 'Pause news ticker';
+  b.setAttribute('aria-label', lbl); b.title = lbl;
+  b.innerHTML = on ? '&#9654;' : '&#10074;&#10074;';
+  if (typeof force !== 'boolean') { try { localStorage.setItem('pflx_ticker_paused', on ? '1' : '0'); } catch (e) {} }
+};
+(function () { var on = false; try { on = localStorage.getItem('pflx_ticker_paused') === '1'; } catch (e) {}
+  function go() { window.pflxTickerTogglePause(on); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); })();
+
 (function () {
   'use strict';
   var SHORT = { home: 'Home', lite: 'X-Live', 'mission-control': 'Mission Ctrl', xcoin: 'X-Coin', pathways: 'Pathways', arena: 'Arena', darkcampus: 'DarkCampus', helm: 'Helm', trellis: 'Trellis', nexus: 'Nexus', 'nexus-studio': 'Nexus' };
