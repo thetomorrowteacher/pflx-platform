@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 319;
+      window.PFLX_PATCH   = 320;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -8522,7 +8522,7 @@
                         <!-- STEP 1: Existing Player Login -->
                         <div class="login-step active" id="step-login">
                             <div class="login-panel">
-                                <div class="login-panel-label">Select Your Brand</div>
+                                <label class="login-panel-label" for="brand-select" style="display:block;">Select Your Brand</label>
                                 <!--
                                   Brand input is a typeable text field bound to a
                                   <datalist> of every claimed brand. The native
@@ -8534,14 +8534,15 @@
                                 -->
                                 <input type="text" class="brand-select" id="brand-select" placeholder="Select or type your brand name…" autocomplete="off" list="brand-datalist" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next">
                                 <datalist id="brand-datalist"></datalist>
-                                <input type="password" class="pin-input" id="pin-input" placeholder="••••" maxlength="4" autocomplete="current-password">
+                                <label for="pin-input" class="login-field-label">4-digit PIN</label>
+                                <input type="password" class="pin-input" id="pin-input" placeholder="••••" inputmode="numeric" maxlength="4" autocomplete="current-password">
                                 <button class="login-btn" id="login-btn">Login</button>
                                 <div id="login-remember-row" style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-family:'Jura',sans-serif;font-size:12px;color:rgba(255,255,255,0.45);">
                                     <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
                                         <input type="checkbox" id="login-remember" checked style="accent-color:var(--cyan);">
                                         Keep me signed in on this device
                                     </label>
-                                    <a href="#" id="login-forget-me" style="color:rgba(255,255,255,0.35);text-decoration:none;font-size:11px;letter-spacing:0.06em;">Forget me</a>
+                                    <a href="#" id="login-forget-me" style="color:rgba(255,255,255,0.6);text-decoration:underline;text-underline-offset:3px;font-size:13px;letter-spacing:0.04em;padding:10px 4px;min-height:44px;display:inline-flex;align-items:center;">Forget me</a>
                                 </div>
                                 <div class="login-divider">New Player?</div>
                                 <button class="login-btn-outline" id="goto-claim-btn">Claim Player Account</button>
@@ -23251,7 +23252,7 @@
                     // Already claimed — offer a PIN RESET instead of a dead end.
                     // (July 19, beta feedback: Callia + Kayce were locked out —
                     // "account already exists" but no way to get a working PIN.)
-                    var __wantsReset = confirm(
+                    var __wantsReset = (window.pflxNativeDialogs ? window.pflxNativeDialogs.confirm : confirm)(
                         'This email is already registered under brand "' + found.brand + '".\n\n' +
                         'If that\'s you and you can\'t log in, press OK to RESET YOUR PIN now.\n' +
                         'Press Cancel to go back to the login screen instead.');
@@ -49361,7 +49362,7 @@ function ppRenderCheckpoints(el) {
             }
 
             function ytDeleteBroadcast(id) {
-                if (!confirm('Delete this broadcast?')) return;
+                var __bcN = (ytBroadcasts.filter(function(b) { return b.id === id; })[0] || {}).title; if (!confirm(__bcN ? 'Delete broadcast "' + __bcN + '"?' : 'Delete this broadcast?')) return;
                 if (id.indexOf('local_') === 0) {
                     ytBroadcasts = ytBroadcasts.filter(function(b) { return b.id !== id; });
                     ytSaveBroadcastsLocal();
@@ -52876,7 +52877,7 @@ function ppRenderCheckpoints(el) {
 
         function mcSessionKickParticipant(index, playerId) {
             if (!mcSessions[index]) return;
-            if (!confirm('Kick this participant?')) return;
+            var __kp = (mcSessions[index].liveParticipants || []).filter(function(p) { return (p.id || p) === playerId; })[0], __kpl = (typeof mcPlayers !== 'undefined' && mcPlayers.filter ? mcPlayers.filter(function (x) { return x.id === playerId; })[0] : null), __kn = (__kp && (__kp.brand || __kp.name)) || (__kpl && (__kpl.brand || __kpl.name)) || ''; if (!confirm(__kn ? 'Kick ' + __kn + ' from this session?' : 'Kick this participant?')) return;
             var sess = mcSessions[index];
             sess.liveParticipants = (sess.liveParticipants || []).filter(function(p) { return (p.id || p) !== playerId; });
             mcSaveData('sessions');
@@ -62800,7 +62801,7 @@ function ppRenderCheckpoints(el) {
             return true;
         };
         window.xbotTheaterDeletePlaylistConfirm = async function (playlistId) {
-            if (typeof window.confirm === 'function' && !window.confirm('Delete this playlist? This cannot be undone.')) return;
+            var __pl = (window._xbotTheaterPlaylistsCache || []).find(function (p) { return p.id === playlistId; }); if (typeof window.confirm === 'function' && !window.confirm((__pl && __pl.name ? 'Delete playlist "' + __pl.name + '"?' : 'Delete this playlist?') + ' This cannot be undone.')) return;
             await window.xbotTheaterDeletePlaylist(playlistId);
             window.xbotTheaterRender();
         };
@@ -92114,7 +92115,7 @@ window.PFLX_GOOGLE_CLIENT_ID = window.PFLX_GOOGLE_CLIENT_ID || '276938884976-48s
             case 'unarchive': setMeta(nid, 'archived', null); break;
             case 'trash': trashNote(nid, false); break;
             case 'restore': restoreNote(nid); break;
-            case 'purge': if (confirm('Delete this note forever? This can\'t be undone.')) { hardDelete(nid); render(); } break;
+            case 'purge': if (confirm('Delete "' + ((byId(nid) || {}).title || 'Untitled note') + '" forever? This can\'t be undone.')) { hardDelete(nid); render(); } break;
             case 'empty-trash': if (confirm('Delete everything in Trash forever?')) { notesFor({ type: 'trash' }).forEach(function (n) { hardDelete(n.id); }); render(); } break;
             case 'use-tpl': useTemplate(byId(nid)); break;
             case 'agenda': var ac = active(); if (ac) setMeta(ac.id, 'agenda', !M(ac).agenda); break;
@@ -104870,6 +104871,227 @@ html[data-pflx-skin] .toolbar .nav-btn.active { outline: 1px solid transparent; 
       for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) { var n = ms[i].addedNodes[j]; if (n.nodeType === 1) pending.add(n); }
       if (pending.size && !timer) timer = setTimeout(function () { idle(flush, { timeout: 2000 }); }, 600);
     }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+<!-- v320 UX round 2: in-HUD dialogs in place of the browser's alert / confirm / prompt -->
+<style id="pflx-dialogs-v320">
+#pflx-dlg-root { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(2, 6, 14, 0.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); opacity: 0; transition: opacity .16s ease; }
+#pflx-dlg-root.on { opacity: 1; }
+#pflx-dlg-root .pflx-dlg { width: min(440px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: linear-gradient(180deg, rgba(10, 18, 36, 0.97), rgba(6, 11, 24, 0.98)); border: 1px solid color-mix(in srgb, var(--cyan, #00f0ff) 38%, transparent); border-radius: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 18px 60px rgba(0,0,0,.6), 0 0 28px color-mix(in srgb, var(--cyan, #00f0ff) 16%, transparent); padding: 20px 20px 16px; color: #e0e6ff; transform: translateY(8px) scale(.98); transition: transform .16s ease; font-family: 'Rajdhani', 'Inter', sans-serif; }
+#pflx-dlg-root.on .pflx-dlg { transform: none; }
+#pflx-dlg-root .pflx-dlg.danger { border-color: rgba(255, 90, 110, 0.55); box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 18px 60px rgba(0,0,0,.6), 0 0 28px rgba(255, 60, 90, 0.18); }
+#pflx-dlg-root .pflx-dlg-k { font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--cyan, #00f0ff); margin-bottom: 10px; }
+#pflx-dlg-root .danger .pflx-dlg-k { color: #ff6b81; }
+#pflx-dlg-root .pflx-dlg-m { font-size: 16px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; margin: 0 0 16px; }
+#pflx-dlg-root label.pflx-dlg-l { display: block; font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #8a92b0; margin: -4px 0 6px; }
+#pflx-dlg-root .pflx-dlg-i { width: 100%; box-sizing: border-box; background: rgba(4, 10, 22, 0.9); border: 1px solid color-mix(in srgb, var(--cyan, #00f0ff) 30%, transparent); border-radius: 8px; color: #fff; font: 500 16px 'Rajdhani', 'Inter', sans-serif; padding: 10px 12px; margin-bottom: 16px; outline: none; }
+#pflx-dlg-root .pflx-dlg-i:focus { border-color: var(--cyan, #00f0ff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan, #00f0ff) 18%, transparent); }
+#pflx-dlg-root .pflx-dlg-b { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+#pflx-dlg-root .pflx-dlg-b button { min-height: 40px; min-width: 96px; padding: 8px 16px; border-radius: 9px; font: 700 12px 'Orbitron', sans-serif; letter-spacing: 1.2px; text-transform: uppercase; cursor: pointer; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); color: #c8d0e8; }
+#pflx-dlg-root .pflx-dlg-b button:hover { color: #fff; border-color: rgba(255,255,255,0.32); }
+#pflx-dlg-root .pflx-dlg-b button.go { background: color-mix(in srgb, var(--cyan, #00f0ff) 22%, transparent); border-color: color-mix(in srgb, var(--cyan, #00f0ff) 60%, transparent); color: #fff; }
+#pflx-dlg-root .danger .pflx-dlg-b button.go { background: rgba(255, 60, 90, 0.22); border-color: rgba(255, 90, 110, 0.7); }
+@media (max-width: 480px) { #pflx-dlg-root { align-items: flex-end; } #pflx-dlg-root .pflx-dlg-b button { flex: 1; } }
+</style>
+<script id="pflx-dialogs-v320-js">
+(function () {
+  'use strict';
+  if (window.__pflxDialogs) return; window.__pflxDialogs = true;
+  var nAlert = window.alert.bind(window), nConfirm = window.confirm.bind(window), nPrompt = window.prompt.bind(window);
+  // The click that is running right now (set in the capture phase, cleared after this task).
+  var cur = null;
+  window.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('button, a, [role=button], [onclick], .pflx-dlg-trigger') || e.target : e.target;
+    cur = { el: t }; setTimeout(function () { cur = null; }, 0);
+  }, true);
+  // Answers from the HUD dialog, replayed when the same click runs again.
+  var replay = null;   // { el, answers: {kind|msg: value}, at }
+  var opened = false;  // a new dialog opened during the current replay
+  var queue = [], showing = false;
+
+  var DANGER = /\b(delete|remove|kick|revoke|clear|reset|wipe|end|cancel|deny|reject|discard|overwrite|undo|leave|ban|block|unpublish|archive)\b/i;
+  var VERBS = /^(delete|remove|kick|revoke|clear|reset|approve|deny|reject|start|post|send|end|merge|convert|generate|restore|enforce|undo|publish|unpublish|archive|leave|join|import|export|save|apply|replace|create|duplicate|copy|move|switch|launch|award|grant|close|open|sign out|log out)\b/i;
+  function verb(msg, kind) {
+    var m = String(msg || '').trim().replace(/^[^A-Za-z]+/, '').match(VERBS);
+    if (m) { var v = m[1]; return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase(); }
+    return kind === 'prompt' ? 'Save' : 'Confirm';
+  }
+  function trigger(el) { return !!el && el.nodeType === 1 && !/^(INPUT|SELECT|TEXTAREA|OPTION|LABEL)$/.test(el.tagName); }
+
+  function show(d) { queue.push(d); if (!showing) next(); }
+  function next() {
+    var d = queue.shift(); if (!d) { showing = false; return; }
+    showing = true;
+    var last = document.activeElement;
+    var root = document.createElement('div'); root.id = 'pflx-dlg-root';
+    var box = document.createElement('div'); box.className = 'pflx-dlg pflx-win' + (d.danger ? ' danger' : '');
+    box.setAttribute('role', d.kind === 'alert' ? 'alertdialog' : 'dialog'); box.setAttribute('aria-modal', 'true');
+    var k = document.createElement('div'); k.className = 'pflx-dlg-k'; k.textContent = d.kind === 'alert' ? 'PFLX' : (d.danger ? 'Please confirm' : (d.kind === 'prompt' ? 'Input needed' : 'Confirm'));
+    var m = document.createElement('p'); m.className = 'pflx-dlg-m'; m.id = 'pflx-dlg-msg'; m.textContent = d.msg;
+    box.setAttribute('aria-labelledby', 'pflx-dlg-msg');
+    box.appendChild(k); box.appendChild(m);
+    var inp = null;
+    if (d.kind === 'prompt') {
+      var l = document.createElement('label'); l.className = 'pflx-dlg-l'; l.htmlFor = 'pflx-dlg-in'; l.textContent = 'Your answer';
+      inp = document.createElement('input'); inp.className = 'pflx-dlg-i'; inp.id = 'pflx-dlg-in'; inp.type = 'text'; inp.value = d.def == null ? '' : String(d.def); inp.autocomplete = 'off';
+      box.appendChild(l); box.appendChild(inp);
+    }
+    var bar = document.createElement('div'); bar.className = 'pflx-dlg-b';
+    var no = null;
+    if (d.kind !== 'alert') { no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel'; bar.appendChild(no); }
+    var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'go'; yes.textContent = d.kind === 'alert' ? 'Got it' : d.verb;
+    bar.appendChild(yes); box.appendChild(bar); root.appendChild(box);
+    document.body.appendChild(root);
+    requestAnimationFrame(function () { root.classList.add('on'); });
+    setTimeout(function () { (inp || (d.danger && no) || yes).focus(); if (inp) inp.select(); }, 30);
+    function done(ok) {
+      document.removeEventListener('keydown', key, true);
+      root.classList.remove('on'); setTimeout(function () { root.remove(); }, 170);
+      try { if (last && last.focus) last.focus(); } catch (e) {}
+      showing = false;
+      if (d.after) d.after(ok, inp ? inp.value : null);
+      setTimeout(next, 0);
+    }
+    function key(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+      else if (e.key === 'Enter' && (document.activeElement === inp || document.activeElement === yes || document.activeElement === document.body)) { e.preventDefault(); e.stopPropagation(); done(true); }
+      else if (e.key === 'Tab') { var f = [inp, no, yes].filter(Boolean), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+    }
+    document.addEventListener('keydown', key, true);
+    yes.addEventListener('click', function (e) { e.stopPropagation(); done(true); });
+    if (no) no.addEventListener('click', function (e) { e.stopPropagation(); done(false); });
+    root.addEventListener('click', function (e) { if (e.target === root && d.kind === 'alert') done(true); });
+  }
+
+  // Run the same click again with the answers given so far.
+  function rerun(el, key, value) {
+    if (!replay || replay.el !== el) replay = { el: el, answers: {} };
+    replay.answers[key] = value; replay.at = Date.now();
+    if (!el.isConnected && !el.hasAttribute('onclick')) {
+      replay.loose = true;  // the button went away: the next identical question passes
+      return;
+    }
+    opened = false;
+    try { el.click(); } catch (e) { console.warn('[pflx dialogs] replay failed', e); }
+    if (!opened) replay = null;
+  }
+  function fromReplay(key) {
+    if (!replay || Date.now() - replay.at > 60000) return undefined;
+    if (!replay.loose && !(cur && cur.el === replay.el)) return undefined;
+    if (!Object.prototype.hasOwnProperty.call(replay.answers, key)) return undefined;
+    var v = replay.answers[key]; if (replay.loose) replay = null; return v;
+  }
+
+  window.alert = function (msg) {
+    try { show({ kind: 'alert', msg: msg == null ? '' : String(msg) }); } catch (e) { nAlert(msg); }
+  };
+  window.confirm = function (msg) {
+    msg = msg == null ? '' : String(msg);
+    var r = fromReplay('c|' + msg); if (r !== undefined) return r;
+    var el = cur && cur.el;
+    if (!trigger(el) || !document.body) return nConfirm(msg);   // not from a tap on a button: keep the browser box
+    opened = true;
+    show({ kind: 'confirm', msg: msg, danger: DANGER.test(msg), verb: verb(msg, 'confirm'), after: function (ok) { if (ok) rerun(el, 'c|' + msg, true); else replay = null; } });
+    return false;
+  };
+  window.prompt = function (msg, def) {
+    msg = msg == null ? '' : String(msg);
+    var r = fromReplay('p|' + msg); if (r !== undefined) return r;
+    var el = cur && cur.el;
+    if (!trigger(el) || !document.body) return nPrompt(msg, def);
+    opened = true;
+    show({ kind: 'prompt', msg: msg, def: def, danger: false, verb: verb(msg, 'prompt'), after: function (ok, v) { if (ok) rerun(el, 'p|' + msg, v); else replay = null; } });
+    return null;
+  };
+  window.pflxNativeDialogs = { alert: nAlert, confirm: nConfirm, prompt: nPrompt };
+})();
+</script>
+<!-- v320 UX round 2: labels under the top-bar app icons, one-row top bar on phones -->
+<style id="pflx-topbar-v320">
+.login-field-label { display: block; text-align: left; font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,0.6); margin: 12px 0 6px; }
+.toolbar .nav-btn { flex-direction: column; gap: 2px; width: auto !important; min-width: 46px; height: 54px !important; padding: 4px 6px 3px !important; }
+.toolbar .nav-btn img, .toolbar .nav-btn svg { width: 24px !important; height: 24px !important; }
+.toolbar .nav-btn .nav-lbl { display: block; font: 600 11px/1 'Rajdhani', sans-serif; letter-spacing: .4px; color: #8a92b0; white-space: nowrap; max-width: 78px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.toolbar .nav-btn.active .nav-lbl, .toolbar .nav-btn:hover .nav-lbl { color: var(--cyan, #00f0ff); }
+.toolbar .toolbar-status .status-label { white-space: nowrap; }
+@media (min-width: 1200px) { .toolbar .toolbar-status .status-item { flex-shrink: 0; min-width: max-content; } }
+@media (min-width: 901px) and (max-width: 1439px) { .toolbar .beta-badge { display: none !important; } .toolbar .toolbar-branding img { height: 20px !important; } .toolbar .nav-btn { min-width: 42px; padding: 4px 4px 3px !important; } .toolbar .toolbar-status .status-item { padding: 3px 7px !important; } }
+@media (min-width: 901px) and (max-width: 1199px) { .toolbar .toolbar-branding, .toolbar .toolbar-profile .profile-info { display: none !important; } }
+#pflx-tb-more { display: none; }
+@media (max-width: 640px) { .toolbar .toolbar-nav { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); } }
+#pflx-tb-sheet { display: none; }
+@media (max-width: 900px) {
+  :root { --toolbar-height: calc(62px + var(--pflx-safe-top)) !important; }
+  .toolbar { flex-wrap: nowrap !important; row-gap: 0 !important; gap: 6px !important; }
+  .toolbar > * { height: 58px !important; }
+  .toolbar .toolbar-status, .toolbar .toolbar-host-tools { display: none !important; }
+  .toolbar .toolbar-nav { order: 0 !important; flex: 1 1 auto !important; border-top: 0 !important; height: 58px !important; justify-content: flex-start !important; padding: 0 !important; }
+  .toolbar .nav-btn { width: auto !important; min-width: 50px; height: 52px !important; }
+  .toolbar .nav-btn img { width: 24px !important; height: 24px !important; }
+  .toolbar .toolbar-profile { flex: 0 0 auto !important; }
+  .toolbar .toolbar-profile .profile-caret { display: none; }
+  .toolbar .fullscreen-btn { display: none !important; }
+  .toolbar .toolbar-logo-section { display: none !important; }
+  .toolbar .toolbar-nav { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-width: 0 !important; }
+  .toolbar .nav-btn { min-width: 46px; padding: 4px 4px 3px !important; }
+  #pflx-tb-more { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; align-self: center; width: 44px; height: 44px !important; border-radius: 10px; border: 1px solid rgba(0,240,255,0.25); background: rgba(0,240,255,0.06); color: var(--cyan, #00f0ff); font-size: 20px; cursor: pointer; position: relative; }
+  #pflx-tb-more[aria-expanded="true"] { background: rgba(0,240,255,0.18); }
+  #pflx-tb-sheet.open { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: fixed; z-index: 9990; left: 8px; right: 8px; top: calc(var(--toolbar-height) + 6px); padding: 12px; border-radius: 12px; background: rgba(6, 11, 24, 0.97); border: 1px solid rgba(0,240,255,0.25); box-shadow: 0 14px 40px rgba(0,0,0,.55); }
+  #pflx-tb-sheet .toolbar-status, #pflx-tb-sheet .toolbar-host-tools { display: flex !important; flex-wrap: wrap; gap: 8px; height: auto !important; width: 100%; overflow: visible !important; }
+  #pflx-tb-sheet .status-item { flex: 1 1 90px; min-width: 0; }
+}
+</style>
+<script id="pflx-topbar-v320-js">
+(function () {
+  'use strict';
+  var SHORT = { home: 'Home', lite: 'X-Live', 'mission-control': 'Mission Ctrl', xcoin: 'X-Coin', pathways: 'Pathways', arena: 'Arena', darkcampus: 'DarkCampus', helm: 'Helm', trellis: 'Trellis', nexus: 'Nexus', 'nexus-studio': 'Nexus' };
+  function label(b) {
+    if (b.querySelector('.nav-lbl')) return;
+    var key = b.getAttribute('data-view') || b.getAttribute('data-suite') || '';
+    var t = SHORT[key] || (b.getAttribute('title') || '').replace(/\s*\(.*\)\s*$/, '');
+    if (!t) return;
+    var s = document.createElement('span'); s.className = 'nav-lbl'; s.textContent = t; s.setAttribute('aria-hidden', 'true');
+    b.appendChild(s);
+    if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', b.getAttribute('title') || t);
+  }
+  function labelAll() { document.querySelectorAll('.toolbar .nav-btn').forEach(label); }
+  var mq = window.matchMedia('(max-width: 900px)');
+  var homes = [];  // where status + host tools normally live
+  function phoneMode() {
+    var tb = document.querySelector('.toolbar'); if (!tb) return;
+    var more = document.getElementById('pflx-tb-more'), sheet = document.getElementById('pflx-tb-sheet');
+    if (!more) {
+      more = document.createElement('button'); more.id = 'pflx-tb-more'; more.type = 'button';
+      more.setAttribute('aria-label', 'More: XC, rank and host tools'); more.setAttribute('aria-expanded', 'false'); more.title = 'More';
+      more.textContent = '☰';
+      var prof = tb.querySelector('.toolbar-profile'); tb.insertBefore(more, prof || null);
+      sheet = document.createElement('div'); sheet.id = 'pflx-tb-sheet'; sheet.setAttribute('role', 'region'); sheet.setAttribute('aria-label', 'More');
+      document.body.appendChild(sheet);
+      more.addEventListener('click', function (e) { e.stopPropagation(); toggle(); });
+      document.addEventListener('click', function (e) { if (sheet.classList.contains('open') && !sheet.contains(e.target) && e.target !== more) toggle(false); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheet.classList.contains('open')) { toggle(false); more.focus(); } });
+    }
+    var parts = [tb.querySelector('.toolbar-status') || document.querySelector('#pflx-tb-sheet .toolbar-status'), tb.querySelector('.toolbar-host-tools') || document.querySelector('#pflx-tb-sheet .toolbar-host-tools')];
+    parts.forEach(function (el, i) {
+      if (!el) return;
+      if (!homes[i]) homes[i] = { parent: tb, next: el.nextSibling };
+      if (mq.matches) { if (el.parentNode !== sheet) sheet.appendChild(el); }
+      else if (el.parentNode === sheet) { var h = homes[i]; h.parent.insertBefore(el, h.next && h.next.parentNode === h.parent ? h.next : tb.querySelector('.toolbar-profile')); }
+    });
+    if (!mq.matches) toggle(false);
+  }
+  function toggle(on) {
+    var more = document.getElementById('pflx-tb-more'), sheet = document.getElementById('pflx-tb-sheet'); if (!sheet) return;
+    on = typeof on === 'boolean' ? on : !sheet.classList.contains('open');
+    sheet.classList.toggle('open', on); more.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  function start() {
+    labelAll(); phoneMode();
+    if (mq.addEventListener) mq.addEventListener('change', phoneMode); else mq.addListener(phoneMode);
+    var nav = document.querySelector('.toolbar .toolbar-nav');
+    if (nav) new MutationObserver(labelAll).observe(nav, { childList: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
