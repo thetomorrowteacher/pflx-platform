@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 324;
+      window.PFLX_PATCH   = 325;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -81,6 +81,8 @@
           login: function (who, pin) { return call({ action: 'login', who: String(who || ''), pin: String(pin || '') }).then(function (r) { if (r && r.ok) save(r); return r || { ok: false }; }); },
           verify: function (tok) { var t = tok || (cur() || {}).token; if (!t) return Promise.resolve({ ok: false, error: 'no_token' }); return call({ action: 'verify', token: t }); },
           setPin: function (newPin, targetId) { var c = cur(); if (!c) return Promise.resolve({ ok: false, error: 'not_signed_in' }); return call({ action: 'setPin', token: c.token, newPin: String(newPin || ''), targetId: targetId || undefined }); },
+          // v325 -- a host saves a role or claim email on the server.
+          setAccount: function (targetId, o) { var c = cur(); o = o || {}; if (!c) return Promise.resolve({ ok: false, error: 'not_signed_in' }); return call({ action: 'setAccount', token: c.token, targetId: String(targetId || ''), role: o.role, email: o.email }); },
           // v296 -- account claiming and sign-up happen on the server too.
           claimVerify: function (email, code) { return call({ action: 'claimVerify', email: String(email || ''), code: String(code || '') }); },
           claim: function (ticket, newPin) { return call({ action: 'claim', ticket: String(ticket || ''), newPin: String(newPin || '') }).then(function (r) { if (r && r.ok) save(r); return r || { ok: false }; }); },
@@ -100,6 +102,26 @@
             console.warn('[pflx-auth] host setPin failed for', id, r && r.error);
             try { if (typeof window.pflxShowSaveToast === 'function') window.pflxShowSaveToast("Player saved, but their PIN didn't reach the server — use Reset PIN"); } catch (e) {}
           }
+        });
+      };
+      // v325 -- a host saving someone's role or email also saves it on the server.
+      // o = { role?, email? }: pass only what changed. The roster copy is for display;
+      // sign-in, host powers and emailed claim codes go by the server's copy.
+      window.pflxHostSetAccount = function (id, o) {
+        if (!id || !o || !window.pflxAuth || (o.role == null && o.email == null)) return Promise.resolve({ ok: true });
+        return window.pflxAuth.setAccount(id, o).then(function (r) {
+          if (!r || !r.ok) {
+            var err = (r && r.error) || 'server_error';
+            console.warn('[pflx-auth] host setAccount failed for', id, err);
+            var what = o.role != null && o.email != null ? 'role and email' : (o.role != null ? 'role' : 'email');
+            var why = err === 'forbidden' ? 'your host level can\'t change this account'
+              : err === 'last_admin' ? 'PFLX needs at least one Master Host'
+              : err === 'bad_email' ? 'that email doesn\'t look right'
+              : err === 'not_signed_in' || err === 'invalid_token' ? 'please log in again, then save once more'
+              : 'please save it again';
+            try { if (typeof window.pflxShowSaveToast === 'function') window.pflxShowSaveToast('The new ' + what + " didn't save on the server: " + why); } catch (e) {}
+          }
+          return r;
         });
       };
       window.PFLX_BUILD   = '2026.12';
@@ -37527,6 +37549,7 @@ function ppRenderCheckpoints(el) {
                 // Update existing
                 var idx = mcPlayers.findIndex(function(p) { return p.id === id; });
                 if (idx > -1) {
+                    var __acEmail = String(mcPlayers[idx].email || ''), __acRole = String(mcPlayers[idx].role || 'player');
                     mcPlayers[idx].name = name;
                     mcPlayers[idx].brand = brand;
                     mcPlayers[idx].cohort = cohort;
@@ -37546,6 +37569,13 @@ function ppRenderCheckpoints(el) {
                     mcPlayers[idx].image = image;
                     mcPlayers[idx].studioId = studioId;
                     mcApplyTierToRecord(mcPlayers[idx]);
+                    // v325 — role and claim email also go to the locked server copy.
+                    try {
+                        var __acSet = {};
+                        if (email.toLowerCase() !== __acEmail.trim().toLowerCase()) __acSet.email = email;
+                        if (String(mcPlayers[idx].role || 'player') !== __acRole) __acSet.role = mcPlayers[idx].role || 'player';
+                        if (window.pflxHostSetAccount) window.pflxHostSetAccount(id, __acSet);
+                    } catch (e) {}
                     // Aug 24 (Kaitlin/Nirmal XC+badge drift) — ROOT CAUSE: this
                     // edit-existing branch only ever wrote mcPlayers[idx] (cloud
                     // key pflx_mc_players, via mcSaveData below). It never
@@ -37612,6 +37642,7 @@ function ppRenderCheckpoints(el) {
                 };
                 mcApplyTierToRecord(newPlayer);
                 try { if (window.pflxHostSetPin) window.pflxHostSetPin(newPlayer.id, newPlayer.pin); } catch (e) {}
+                try { if (window.pflxHostSetAccount) window.pflxHostSetAccount(newPlayer.id, { email: newPlayer.email || '', role: newPlayer.role !== 'player' ? newPlayer.role : undefined }); } catch (e) {}
                 mcPlayers.push(newPlayer);
                 // v1.40 — also publish an individual identity row
                 // (pflx_player_<id>). That's the ONLY format the login
@@ -37676,6 +37707,7 @@ function ppRenderCheckpoints(el) {
             var p = mcPlayers.find(function(pl) { return pl.id === id; });
             if (!p) return;
             p.role = (p.role === 'admin') ? 'player' : 'admin';
+            try { if (window.pflxHostSetAccount) window.pflxHostSetAccount(p.id, { role: p.role }); } catch (e) {}
             mcSaveData('players');
             mcRenderPlayers();
             mcBroadcastToApps('pflx_players_updated', { players: mcPlayers });
@@ -83558,6 +83590,7 @@ RESPONSE RULES:
                         PLAYERS.push(newP);
                         BRANDS[brand] = '';
                         try { if (window.pflxHostSetPin) window.pflxHostSetPin(newP.id, pin); } catch (e) {}
+                        try { if (window.pflxHostSetAccount) window.pflxHostSetAccount(newP.id, { email: newP.email || '', role: newP.role !== 'player' ? newP.role : undefined }); } catch (e) {}
                         broadcastPlayerChange(newP);
                         if (typeof window.pflxIdentityPersistNewPlayer === 'function') window.pflxIdentityPersistNewPlayer(newP);
                         // July 15 (Ennis): filters/search persist through add/edit/delete.
@@ -83611,6 +83644,7 @@ RESPONSE RULES:
                             PLAYERS.push(newP);
                             BRANDS[brand] = '';
                             try { if (window.pflxHostSetPin) window.pflxHostSetPin(newP.id, pin); } catch (e) {}
+                            try { if (window.pflxHostSetAccount) window.pflxHostSetAccount(newP.id, { email: newP.email || '' }); } catch (e) {}
                             if (typeof window.pflxIdentityPersistNewPlayer === 'function') window.pflxIdentityPersistNewPlayer(newP);
                             added++;
                         });
@@ -83873,6 +83907,7 @@ RESPONSE RULES:
                         var newBrand = (card.querySelector('#pm-ed-brand').value || '').trim().toUpperCase();
                         var newPin = (card.querySelector('#pm-ed-pin').value || '').trim();
                         var oldBrand = p.brand;
+                        var __acEmail = String(p.email || '').trim().toLowerCase(), __acRole = String(p.role || 'player');
                         p.name = (card.querySelector('#pm-ed-name').value || '').trim();
                         p.brand = newBrand;
                         p.pin = newPin;
@@ -83894,6 +83929,13 @@ RESPONSE RULES:
                         p.hostTier = pickedAccess === 'player' ? null : pickedAccess;
                         p.role = roleForAccess(pickedAccess); // lowercase storage keeps every existing role gate working
                         p.roleDisplay = accessMetaOf(pickedAccess).short;
+                        // v325 — role and claim email also go to the locked server copy.
+                        try {
+                            var __acSet = {};
+                            if (p.email.toLowerCase() !== __acEmail) __acSet.email = p.email;
+                            if (p.role !== __acRole) __acSet.role = p.role;
+                            if (window.pflxHostSetAccount) window.pflxHostSetAccount(p.id, __acSet);
+                        } catch (e) {}
                         p.xc = parseInt(card.querySelector('#pm-ed-xc').value, 10) || 0;
                         // v1.109 — this field is a host declaring the
                         // authoritative current XC, so Lifetime XC
