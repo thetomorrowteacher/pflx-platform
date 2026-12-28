@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 325;
+      window.PFLX_PATCH   = 326;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -95,13 +95,18 @@
         };
       })();
       // v296 -- a host creating a player sets that player's PIN on the server.
-      window.pflxHostSetPin = function (id, pin) {
-        if (!id || !/^[0-9]{4,6}$/.test(String(pin || '')) || !window.pflxAuth) return;
-        window.pflxAuth.setPin(String(pin), id).then(function (r) {
-          if (!r || !r.ok) {
-            console.warn('[pflx-auth] host setPin failed for', id, r && r.error);
-            try { if (typeof window.pflxShowSaveToast === 'function') window.pflxShowSaveToast("Player saved, but their PIN didn't reach the server — use Reset PIN"); } catch (e) {}
-          }
+      // v326 -- used by the Edit Player form too: it says when the PIN is saved, and returns the answer.
+      window.pflxHostSetPin = function (id, pin, okText) {
+        if (!id || !/^[0-9]{4,6}$/.test(String(pin || '')) || !window.pflxAuth) return Promise.resolve({ ok: false, error: 'bad_pin' });
+        return window.pflxAuth.setPin(String(pin), id).then(function (r) {
+          var ok = !!(r && r.ok), err = (r && r.error) || 'server_error';
+          if (!ok) console.warn('[pflx-auth] host setPin failed for', id, err);
+          var msg = ok ? (okText || '')
+            : err === 'forbidden' ? 'PIN not changed: your host level can\'t change this account\'s PIN'
+            : (err === 'not_signed_in' || err === 'invalid_token') ? 'PIN not changed: log in again, then set it in Edit'
+            : 'PIN not changed: it didn\'t reach the server. Try again in Edit';
+          try { if (msg && typeof window.pflxShowSaveToast === 'function') window.pflxShowSaveToast(msg, ok ? undefined : 'error'); } catch (e) {}
+          return r || { ok: false, error: err };
         });
       };
       // v325 -- a host saving someone's role or email also saves it on the server.
@@ -83744,7 +83749,7 @@ RESPONSE RULES:
                 '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
                   fld('pm-ed-name',     'Full Name (host-only; not shown to players)', '1 / span 2', '', 'text', p.name || '') +
                   fld('pm-ed-brand',    'Brand (public identity)', null, '', 'text', p.brand || '') +
-                  pinFieldHtml('pm-ed-pin', 'PIN', p.pin || '') +
+                  pinFieldHtml('pm-ed-pin', 'New PIN (4 digits; blank keeps the current one)', '') +
                   fld('pm-ed-email',    'Email (host-only)', '1 / span 2', '', 'email', p.email || '') +
                   cohortMultiSelectHtml('pm-ed-cohorts', cohortsArr) +
                   accessSelectHtml('pm-ed-access', accessNow) +
@@ -83906,11 +83911,14 @@ RESPONSE RULES:
                     card.querySelector('#pm-ed-save').onclick = function () {
                         var newBrand = (card.querySelector('#pm-ed-brand').value || '').trim().toUpperCase();
                         var newPin = (card.querySelector('#pm-ed-pin').value || '').trim();
+                        // v326 — the sign-in screen takes 4 digits.
+                        if (newPin && !/^[0-9]{4}$/.test(newPin)) { alert('The new PIN must be 4 digits. Leave it blank to keep the current one.'); return; }
                         var oldBrand = p.brand;
                         var __acEmail = String(p.email || '').trim().toLowerCase(), __acRole = String(p.role || 'player');
                         p.name = (card.querySelector('#pm-ed-name').value || '').trim();
                         p.brand = newBrand;
-                        p.pin = newPin;
+                        // v326 — the PIN is saved on the server, never on the roster record.
+                        if (newPin && window.pflxHostSetPin) window.pflxHostSetPin(p.id, newPin, 'New PIN saved · ' + (newBrand || p.name));
                         p.email = (card.querySelector('#pm-ed-email').value || '').trim();
                         var cohorts = readCohortPicks('pm-ed-cohorts');
                         if (cohorts.length === 0) cohorts = ['PlayerPool'];
