@@ -98,7 +98,7 @@ check('multi-cohort with unrelated extra token still matches', run('NotARealCoho
 // must render the Prototype FLX org card.
 check('GDI-only cohort renders Prototype FLX', run('Global Digital Intern', { ASD, STANDALONE, PFLX_INTERNAL }).includes('Prototype FLX'));
 
-// 12. Multi-cohort player "Falcon Studios, Global Digital Intern" (Aadhya Khanna's
+// 12. Multi-cohort player "Falcon Studios, Global Digital Intern" (one player's
 // real shape from the screenshot) -- ASD must win since Falcon Studios is checked
 // first / ASD is a real, more specific org; both orgs technically own a token here,
 // so this just confirms the first-matching org (by ORGANIZATIONS iteration order,
