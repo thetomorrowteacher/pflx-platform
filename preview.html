@@ -25491,16 +25491,7 @@
                             // missed (host wasn't online) still gets pulled in here —
                             // reconcile it into mcApprovals the same way so it isn't
                             // silently stuck on the Home card's now-hidden coinsub path.
-                            try {
-                                var _anyNewNodeAppr = false;
-                                _pflxCloudSubs.forEach(function (s) {
-                                    if (_pflxIngestNodeSubmission(s)) _anyNewNodeAppr = true;
-                                });
-                                if (_anyNewNodeAppr) {
-                                    try { mcSaveData('approvals'); } catch (eSave) {}
-                                    try { if (typeof mcRenderApprovals === 'function') mcRenderApprovals(); } catch (eRen) {}
-                                }
-                            } catch (eNode) {}
+                            _pflxIngestNodeSubs(_pflxCloudSubs);
                         }
                         if (row.key === 'trades' && Array.isArray(row.data)) { _pflxCloudTrades = row.data; changed = true; }
                         if (row.key === 'pflx_mc_reward_requests' && Array.isArray(row.data)) {
@@ -26009,10 +26000,22 @@
         // cached pathway catalog.
         function _pflxIngestNodeSubmission(s) {
             try {
-                if (!s || !s.nodeId || s.status !== 'pending') return false;
+                if (!s || !s.nodeId) return false;
                 if (!mcApprovals) mcApprovals = [];
-                var already = mcApprovals.some(function (a) { return a && a.type === 'node_submission' && a.subId === s.id; });
-                if (already) return false;
+                var known = mcApprovals.find(function (a) { return a && a.type === 'node_submission' && a.subId === s.id; });
+                if (known) {
+                    if (known.action !== 'pending') return false;
+                    // v331: another host already answered it, so it can't be paid a second time here.
+                    if (s.status === 'approved' || s.status === 'rejected') { known.action = s.status; return true; }
+                    // v331: the player sent it again before anyone looked, so show the newest link.
+                    if (s.submittedAt && s.submittedAt !== known.submittedAt) {
+                        known.submission = s.submission || known.submission;
+                        known.submittedAt = s.submittedAt;
+                        return true;
+                    }
+                    return false;
+                }
+                if (s.status !== 'pending') return false;
                 mcApprovals.push({
                     id: 'appr-node-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
                     subId: s.id,
@@ -26030,6 +26033,17 @@
                 return true;
             } catch (e) { return false; }
         }
+        // v331: one place for the pull and the realtime feed, so a submission
+        // shows in Approvals as soon as it is sent, not only after a reload.
+        function _pflxIngestNodeSubs(list) {
+            try {
+                var any = false;
+                (list || []).forEach(function (s) { if (_pflxIngestNodeSubmission(s)) any = true; });
+                if (!any) return;
+                try { mcSaveData('approvals'); } catch (eSave) {}
+                try { if (typeof mcRenderApprovals === 'function') mcRenderApprovals(); } catch (eRen) {}
+            } catch (e) {}
+        }
         // Mirrors the resolved status back onto the shared cloud 'submissions'
         // row (same write _pflxResolveCoinSub always did) so X-Coin's own
         // admin view — and anything in pathway.html that reads that row —
@@ -26038,16 +26052,26 @@
         function _pflxMirrorNodeSubStatus(subId, status, note) {
             try {
                 if (!subId) return;
-                var i = (_pflxCloudSubs || []).findIndex(function (s) { return s && s.id === subId; });
-                if (i < 0) return;
-                _pflxCloudSubs[i].status = status;
-                _pflxCloudSubs[i].reviewedAt = new Date().toISOString();
-                _pflxCloudSubs[i].feedback = status === 'approved' ? 'Approved by Host (Mission Control)' : (note || 'Rejected by Host (Mission Control)');
+                var stamp = function (list) {
+                    var x = (list || []).find(function (s) { return s && s.id === subId; });
+                    if (!x) return false;
+                    x.status = status;
+                    x.reviewedAt = new Date().toISOString();
+                    x.feedback = status === 'approved' ? 'Approved by Host (Mission Control)' : (note || 'Rejected by Host (Mission Control)');
+                    return true;
+                };
+                stamp(_pflxCloudSubs);
                 var sb = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
-                if (sb) sb.from('app_data').upsert(
-                    { key: 'submissions', data: _pflxCloudSubs, updated_at: new Date().toISOString() },
-                    { onConflict: 'key' }
-                ).then(function () {}, function (e) { console.warn('[approvals] node submission mirror save failed', e); });
+                // v331: stamp the row as it is NOW, not this tab's older copy, so
+                // work another player sent a moment ago isn't overwritten.
+                if (sb) sb.from('app_data').select('data').eq('key', 'submissions').maybeSingle().then(function (res) {
+                    var fresh = res && res.data && Array.isArray(res.data.data) ? res.data.data : null;
+                    if (!fresh || !stamp(fresh)) return;
+                    _pflxCloudSubs = fresh;
+                    return sb.from('app_data').upsert(
+                        { key: 'submissions', data: fresh, updated_at: new Date().toISOString() },
+                        { onConflict: 'key' });
+                }).then(function () {}, function (e) { console.warn('[approvals] node submission mirror save failed', e); });
             } catch (e) {}
         }
         window._pflxIngestNodeSubmission = _pflxIngestNodeSubmission;
@@ -30281,7 +30305,7 @@
                             // reward requests from any device.
                             if (row.key === 'submissions' || row.key === 'trades' || row.key === 'pflx_mc_reward_requests') {
                                 try {
-                                    if (row.key === 'submissions' && Array.isArray(row.data)) _pflxCloudSubs = row.data;
+                                    if (row.key === 'submissions' && Array.isArray(row.data)) { _pflxCloudSubs = row.data; _pflxIngestNodeSubs(row.data); }
                                     if (row.key === 'trades' && Array.isArray(row.data)) _pflxCloudTrades = row.data;
                                     if (row.key === 'pflx_mc_reward_requests' && Array.isArray(row.data)) {
                                         localStorage.setItem('pflx_mc_reward_requests', JSON.stringify(row.data.slice(0, 500)));
