@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 329;
+      window.PFLX_PATCH   = 330;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -103447,6 +103447,23 @@ window.PFLX_HT_EXTRA = function (H) {
 .uc-frame.is-on { display: block; }
 .uc-note { font-size: 12px; color: rgba(230,236,255,.5); margin-top: -10px; margin-bottom: 18px; }
 @media (prefers-reduced-motion: reduce) { .uc-card { transition: none; } .uc-card:hover { transform: none; } }
+/* v330: People (who uses which app) */
+.uc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.uc-stat { border-radius: 12px; padding: 14px; background: rgba(10,14,30,.92); border: 1px solid rgba(255,255,255,.1); }
+.uc-stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.uc-stat small { font-size: 12px; color: rgba(230,236,255,.6); }
+.uc-find { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.uc-find input, .uc-find select { font: inherit; font-size: 12px; color: #e6ecff; background: #0a0e1e; border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 7px 12px; min-width: 0; }
+.uc-find input { flex: 1 1 200px; max-width: 320px; }
+.uc-find input:focus-visible, .uc-find select:focus-visible, .uc-tw:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
+.uc-tw { overflow-x: auto; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; }
+.uc-t { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.uc-t th, .uc-t td { text-align: left; padding: 8px 12px; border-top: 1px solid rgba(255,255,255,.07); }
+.uc-t thead th { border-top: 0; font-weight: 600; color: rgba(230,236,255,.6); }
+.uc-t tbody th { font-weight: 600; font-size: 14px; }
+.uc-t small { display: block; font-weight: 400; font-size: 12px; color: rgba(230,236,255,.6); }
+.uc-t .is-none { color: rgba(230,236,255,.5); }
+.uc-t .uc-dot { display: inline-block; margin-right: 6px; }
 
 /* X-Bot Universal Remote */
 #pflx-xr { position: fixed; right: 18px; bottom: 18px; width: 300px; max-height: min(620px, calc(100vh - 36px)); z-index: 2147482700; display: none;
@@ -103682,7 +103699,7 @@ window.PFLX_HT_EXTRA = function (H) {
   }
 
   // ───────── Universal Command dashboard ─────────
-  var root, tabsEl, bodyEl, homeEl;
+  var root, tabsEl, bodyEl, homeEl, peopleEl;
   function build() {
     if (root) return;
     root = h('div', { id: 'pflx-uc', role: 'dialog', 'aria-label': 'Universal Command' });
@@ -103698,9 +103715,11 @@ window.PFLX_HT_EXTRA = function (H) {
     bodyEl = h('div', { class: 'uc-body' });
     homeEl = h('div', { class: 'uc-home' });
     bodyEl.appendChild(homeEl);
+    peopleEl = h('div', { class: 'uc-home', style: 'display:none' });
+    bodyEl.appendChild(peopleEl);
     root.appendChild(top); root.appendChild(tabsEl); root.appendChild(bodyEl);
     document.body.appendChild(root);
-    root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && current === 'home') close(); });
+    root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !byId[current]) close(); });
   }
   function card(a) {
     var s = live[a.id];
@@ -103719,8 +103738,8 @@ window.PFLX_HT_EXTRA = function (H) {
     homeEl.appendChild(h('div', { class: 'uc-grid' }, APPS.filter(function (a) { return a.kind === 'pflx'; }).map(card)));
   }
   function tab(id, label, dot, name) {
-    var t = h('button', { class: 'uc-tab', type: 'button', role: 'tab', 'aria-selected': String(current === id), onclick: function () { if (id !== 'home' && id !== current) suiteLoading(id); show(id); } }, [dot || null, label]);
-    if (id !== 'home') {
+    var t = h('button', { class: 'uc-tab', type: 'button', role: 'tab', 'aria-selected': String(current === id), onclick: function () { if (byId[id] && id !== current) suiteLoading(id); show(id); } }, [dot || null, label]);
+    if (byId[id]) {
       var x = h('span', { class: 'uc-x', role: 'button', 'aria-label': 'Close ' + (name || ''), title: 'Close', text: '✕',
         onclick: function (e) { e.stopPropagation(); closeApp(id); } });
       t.appendChild(x);
@@ -103730,11 +103749,12 @@ window.PFLX_HT_EXTRA = function (H) {
   function renderTabs() {
     tabsEl.innerHTML = '';
     tabsEl.appendChild(tab('home', 'All apps'));
+    tabsEl.appendChild(tab('people', 'People'));
     Object.keys(live).forEach(function (id) {
       var s = live[id];
       tabsEl.appendChild(tab(id, brand(byId[id], 16), h('span', { class: 'uc-dot ' + (s.connected ? 'on' : 'wait'), title: s.connected ? 'Connected' : 'Connecting' }), byId[id].name));
     });
-    if (current !== 'home') {
+    if (byId[current]) {
       var a = byId[current];
       tabsEl.appendChild(h('div', { class: 'uc-sp' }));
       tabsEl.appendChild(h('button', { class: 'uc-btn', type: 'button', style: 'margin:0 0 6px', onclick: function () { reload(current); }, text: 'Refresh' }));
@@ -103746,6 +103766,8 @@ window.PFLX_HT_EXTRA = function (H) {
   function show(id) {
     current = id;
     homeEl.style.display = id === 'home' ? '' : 'none';
+    peopleEl.style.display = id === 'people' ? '' : 'none';
+    if (id === 'people') loadPeople();
     Object.keys(live).forEach(function (k) { live[k].frame.classList.toggle('is-on', k === id); });
     render();
   }
@@ -103806,6 +103828,102 @@ window.PFLX_HT_EXTRA = function (H) {
         }, 0);
       } else L.show(id, 900);
     } catch (e) {}
+  }
+  // PATCH PLATFORM v330 -- Ennis (31 Dec): "Keep track of all users of all apps as well as the TTT site".
+  // Every account, the apps each person has used and when they were last there, plus visits to the Tomorrow Teacher
+  // site (which has no accounts, so counts only). The list comes from the app-seen function, which gives it only to a
+  // Master Host's sign-in. Apps report through tttps-hub/seen.js. Nothing here is saved in the browser.
+  var PEOPLE_APPS = [['pflx', 'PFLX'], ['pathways', 'Core Pathways'], ['arena', 'Battle Arena'], ['xcoin', 'X-Coin'], ['darkcampus', 'DarkCampus'], ['xlive', 'X-Live'], ['nexus', 'Nexus Studio'], ['helm', 'Helm'], ['trellis', 'Trellis'], ['hub', 'Suite hub']];
+  var ppl = { data: null, busy: false, error: '', q: '', app: '', table: null };
+  var NOW_MS = 6 * 60000, DAY_MS = 86400000; // apps check in every 4 minutes while open
+  function ago(iso) {
+    var m = (Date.now() - Date.parse(iso)) / 60000;
+    return m < 6 ? 'Now' : m < 60 ? Math.floor(m) + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago';
+  }
+  function latest(p, app) {
+    if (app) return p.apps[app] ? p.apps[app].last : '';
+    return Object.keys(p.apps).reduce(function (t, k) { return p.apps[k].last > t ? p.apps[k].last : t; }, '');
+  }
+  function within(iso, ms) { return !!iso && Date.now() - Date.parse(iso) < ms; }
+  function num(n) { return Number(n || 0).toLocaleString(); }
+  function loadPeople() {
+    if (ppl.busy) return;
+    var pass = ''; try { pass = window.pflxAuth.token(); } catch (e) {}
+    if (!pass || !isMaster()) { ppl.data = null; ppl.error = 'Log in to PFLX again to see this list.'; renderPeople(); return; }
+    ppl.busy = true; ppl.error = ''; renderPeople();
+    fetch((window.PFLX_SUPABASE_URL || '') + '/functions/v1/app-seen/v1/people', { method: 'POST', body: JSON.stringify({ token: pass }) })
+      .then(function (r) {
+        if (r.status === 401) throw new Error('Log in to PFLX again to see this list.');
+        if (r.status === 403) throw new Error('This list is for the Master Host.');
+        if (!r.ok) throw new Error('The list didn\'t load. Press Refresh to try again.');
+        return r.json();
+      }, function () { throw new Error('Could not reach PFLX. Check your internet connection, then press Refresh.'); })
+      .then(function (d) { ppl.data = d; }, function (e) { ppl.error = e.message; })
+      .then(function () { ppl.busy = false; renderPeople(); });
+  }
+  function stat(n, label) { return h('div', { class: 'uc-stat' }, [h('b', { text: num(n) }), h('small', { text: label })]); }
+  function renderPeople() {
+    if (!peopleEl) return;
+    peopleEl.innerHTML = '';
+    var d = ppl.data;
+    peopleEl.appendChild(h('div', { class: 'uc-sec', text: 'People' }));
+    if (ppl.error || !d) {
+      peopleEl.appendChild(h('p', { role: ppl.error ? 'alert' : 'status', text: ppl.error || 'Loading the list…' }));
+      if (ppl.error) peopleEl.appendChild(h('button', { class: 'uc-btn', type: 'button', text: 'Refresh', onclick: loadPeople }));
+      return;
+    }
+    var P = d.people, seen = P.filter(function (p) { return latest(p); });
+    peopleEl.appendChild(h('div', { class: 'uc-stats' }, [
+      stat(P.length, 'Accounts'),
+      stat(P.filter(function (p) { return within(latest(p), NOW_MS); }).length, 'Here now'),
+      stat(P.filter(function (p) { return within(latest(p), 7 * DAY_MS); }).length, 'Seen in the last 7 days'),
+      stat(P.length - seen.length, 'Not seen yet')
+    ]));
+    var q = h('input', { type: 'search', placeholder: 'Brand, name or cohort', 'aria-label': 'Find a person', oninput: function () { ppl.q = q.value; drawTable(); } });
+    q.value = ppl.q;
+    var sel = h('select', { 'aria-label': 'Show people who used', onchange: function () { ppl.app = sel.value; drawTable(); } },
+      [h('option', { value: '', text: 'Everyone' })].concat(PEOPLE_APPS.map(function (a) { return h('option', { value: a[0], text: 'Used ' + a[1] }); })));
+    sel.value = ppl.app;
+    peopleEl.appendChild(h('div', { class: 'uc-find' }, [q, sel, h('button', { class: 'uc-btn', type: 'button', text: ppl.busy ? 'Refreshing…' : 'Refresh', onclick: loadPeople })]));
+    ppl.table = h('div', { class: 'uc-tw', tabindex: '0', role: 'region', 'aria-label': 'People and the apps they use' });
+    peopleEl.appendChild(ppl.table);
+    drawTable();
+    peopleEl.appendChild(h('div', { class: 'uc-note', style: 'margin-top:12px', text: 'Counting started when this list went live, so “Not yet” can include people who used an app before then. It keeps only the app, first and last times, and days used.' }));
+
+    peopleEl.appendChild(h('div', { class: 'uc-sec', text: 'Tomorrow Teacher site' }));
+    var s = d.site;
+    if (!s || !s.all_time) { peopleEl.appendChild(h('p', { text: 'Site visits didn\'t load. Press Refresh to try again.' })); return; }
+    peopleEl.appendChild(h('div', { class: 'uc-stats' }, [
+      stat(s.today.visits, 'Visits today'), stat(s.last7.visits, 'Visits in 7 days'), stat(s.range.visits, 'Visits in 30 days'), stat(s.range.views, 'Pages viewed in 30 days')
+    ]));
+    if (s.pages && s.pages.length) peopleEl.appendChild(h('div', { class: 'uc-tw', style: 'margin-bottom:12px' }, [h('table', { class: 'uc-t' }, [
+      h('thead', {}, [h('tr', {}, [h('th', { scope: 'col', text: 'Page' }), h('th', { scope: 'col', text: 'Views in 30 days' })])]),
+      h('tbody', {}, s.pages.slice(0, 8).map(function (p) { return h('tr', {}, [h('td', { text: p.name === '/' ? 'Home page' : p.name }), h('td', { text: num(p.views) })]); }))
+    ])]));
+    peopleEl.appendChild(h('div', { class: 'uc-note', style: 'margin-top:0', text: 'The site has no accounts, so these are counts of visits, not names.' }));
+  }
+  function drawTable() {
+    var find = ppl.q.trim().toLowerCase(), app = ppl.app;
+    var rows = ppl.data.people.filter(function (p) {
+      return (!app || p.apps[app]) && (!find || (p.brand + ' ' + p.name + ' ' + p.group).toLowerCase().indexOf(find) >= 0);
+    }).map(function (p) { return { p: p, t: latest(p, app), n: p.brand || p.name || p.id }; });
+    rows.sort(function (a, b) { return a.t === b.t ? a.n.localeCompare(b.n) : a.t < b.t ? 1 : -1; });
+    ppl.table.innerHTML = '';
+    if (!rows.length) { ppl.table.appendChild(h('p', { style: 'padding:0 12px', text: find ? 'Nobody matches that search.' : 'Nobody has used this app since counting started.' })); return; }
+    var cell = function (u) {
+      return u ? h('td', { title: 'First seen ' + new Date(u.first).toLocaleDateString() }, [ago(u.last), h('small', { text: u.days === 1 ? '1 day used' : num(u.days) + ' days used' })])
+        : h('td', { class: 'is-none', text: '–', 'aria-label': 'Not used' });
+    };
+    ppl.table.appendChild(h('table', { class: 'uc-t' }, [
+      h('thead', {}, [h('tr', {}, ['Person', 'Last seen'].concat(PEOPLE_APPS.map(function (a) { return a[1]; })).map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+      h('tbody', {}, rows.map(function (r) {
+        var any = latest(r.p), sub = [r.p.brand && r.p.name !== r.p.brand ? r.p.name : '', r.p.group].filter(Boolean).join(' · ');
+        return h('tr', {}, [
+          h('th', { scope: 'row' }, [r.n, sub ? h('small', { text: sub }) : null]),
+          any ? h('td', {}, [within(any, NOW_MS) ? h('span', { class: 'uc-dot on' }) : null, ago(any)]) : h('td', { class: 'is-none', text: 'Not yet' })
+        ].concat(PEOPLE_APPS.map(function (a) { return cell(r.p.apps[a[0]]); })));
+      }))
+    ]));
   }
   function openDashboard() {
     if (!isMaster()) { toast('Universal Command is for the Master Host.'); return; }
@@ -104010,6 +104128,8 @@ window.PFLX_HT_EXTRA = function (H) {
 /* ═══ /PATCH PLATFORM v306 ═══ */
 </script>
 
+<!-- PATCH PLATFORM v330: PFLX itself on the Master Host's People list (tttps-hub/seen.js says exactly what is sent) -->
+<script src="https://thetomorrowteacher.github.io/tttps-hub/seen.js" data-app="pflx" async></script>
 <!-- PATCH PLATFORM v309: X-Bot dock, Universal Remote and Universal Command wear the skin's window design -->
 <style id="pflx-v309-skinned-remote">
 /* ═══ PATCH PLATFORM v309 — Ennis 15 Dec: "These windows aren't using the design mentioned."
