@@ -57,7 +57,7 @@
       // only on a real product milestone. Any element tagged
       // data-pflx-version="short|long|login" is filled automatically.
       window.PFLX_VERSION = '1.0.0';
-      window.PFLX_PATCH   = 328;
+      window.PFLX_PATCH   = 329;
       // v295 -- server-side login. pflx-auth checks the PIN and returns a
       // signed sign-in pass; every app (and Notes sync) uses the pass, never
       // the PIN. Stored per device; expires after 30 days.
@@ -8549,7 +8549,7 @@
                         <!-- STEP 1: Existing Player Login -->
                         <div class="login-step active" id="step-login">
                             <div class="login-panel">
-                                <label class="login-panel-label" for="brand-select" style="display:block;">Select Your Brand</label>
+                                <label class="login-panel-label" for="brand-select" style="display:block;">Brand name or email</label>
                                 <!--
                                   Brand input is a typeable text field bound to a
                                   <datalist> of every claimed brand. The native
@@ -8559,7 +8559,7 @@
                                   both the datalist options and a hidden mirror
                                   for back-compat with code that reads .value.
                                 -->
-                                <input type="text" class="brand-select" id="brand-select" placeholder="Select or type your brand name…" autocomplete="off" list="brand-datalist" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next">
+                                <input type="text" class="brand-select" id="brand-select" placeholder="Brand name or email" autocomplete="username" list="brand-datalist" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next">
                                 <datalist id="brand-datalist"></datalist>
                                 <label for="pin-input" class="login-field-label">4-digit PIN</label>
                                 <input type="password" class="pin-input" id="pin-input" placeholder="••••" inputmode="numeric" maxlength="4" autocomplete="current-password">
@@ -22787,6 +22787,12 @@
                 var v = String(raw || '').trim();
                 if (!v) return v;
                 try {
+                    // v329 -- an email signs in too: use the brand of the roster entry with that email.
+                    // If this device's roster doesn't have it, the server looks the email up.
+                    if (v.indexOf('@') > 0) {
+                        var pe = (typeof findPlayerByEmail === 'function') ? findPlayerByEmail(v) : null;
+                        return (pe && pe.brand) ? ((typeof BRANDS !== 'undefined' && BRANDS[pe.brand] === undefined && BRANDS[String(pe.brand).toUpperCase()] !== undefined) ? String(pe.brand).toUpperCase() : pe.brand) : v.toLowerCase();
+                    }
                     if (typeof BRANDS !== 'undefined') {
                         if (BRANDS[v] !== undefined) return v;
                         var up = v.toUpperCase();
@@ -22798,13 +22804,15 @@
                 return v;
             };
             document.getElementById('login-btn').addEventListener('click', () => {
-                const brand = window.pflxResolveBrandKey(document.getElementById('brand-select').value);
+                let brand = window.pflxResolveBrandKey(document.getElementById('brand-select').value);
                 const pin = document.getElementById('pin-input').value;
                 if (!brand) { shakeEl(document.getElementById('brand-select')); return; }
                 // v295 -- the PIN is checked by the server (pflx-auth), which
                 // returns a sign-in pass. Keep-me-signed-in remembers the
                 // brand + pass on this device, never the PIN.
-                var __ok = function () {
+                var __ok = function (r) {
+                    // v329 -- signed in with an email: the server says which brand it is.
+                    if (r && r.player && r.player.brand && String(brand).indexOf('@') > 0) brand = window.pflxResolveBrandKey(r.player.brand);
                     try {
                         var keepEl = document.getElementById('login-remember');
                         if (keepEl && keepEl.checked) localStorage.setItem('pflx_remember_v1', JSON.stringify({ brand: brand, ts: Date.now() }));
@@ -22823,7 +22831,7 @@
                 }
                 if (!pin) { __bad(); return; }
                 window.pflxAuth.login(brand, pin).then(function (r) {
-                    if (r && r.ok) return __ok();
+                    if (r && r.ok) return __ok(r);
                     if (r && r.error === 'too_many_attempts') return __bad('Too many tries — wait 15 minutes and try again.');
                     if (r && r.error === 'offline' && typeof BRANDS !== 'undefined' && BRANDS[brand] === pin) return __ok();
                     __bad(r && r.error === 'offline' ? 'Can\'t reach PFLX — check your connection.' : '');
