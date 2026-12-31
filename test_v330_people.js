@@ -40,13 +40,25 @@ const DATA = { people: [
     await p.evaluate(() => { for (let i = 0; i < 3; i++) document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(80);
     ok(hits.join() === want, url + ' -> ' + (hits.join() || 'nothing sent')); await ctx.close();
   }
+  for (const [style, want] of [['display:none', ''], ['', 'xcoin']]) { // PFLX preloads X-Coin out of sight: that is not "using" it
+    const ctx = await br.newContext(), hits = []; const p = await ctx.newPage(); await p.clock.install();
+    await ctx.route('**/*', r => {
+      const u = r.request().url();
+      if (u.includes('/v1/seen')) { hits.push(JSON.parse(r.request().postData()).app); return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); }
+      if (/tttps-hub\/(seen|pflx-skin)\.js$/.test(u)) return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(HUB + u.split('/').pop()) });
+      return r.fulfill({ contentType: 'text/html', body: u.startsWith('https://www.prototypeflx.com/') ? `<iframe src="https://xcoin.test/" style="${style}"></iframe>` : `<head><script>localStorage.setItem('pflx_auth_v1','{"token":"T"}')</script>${skin('xcoin')}</head><body>x</body>` });
+    });
+    await p.goto('https://www.prototypeflx.com/'); await p.waitForTimeout(400); const early = hits.length;
+    await p.clock.runFor(21000); await p.waitForTimeout(150);
+    ok(!early && hits.join() === want, 'X-Coin framed, ' + (style || 'on screen') + ' -> ' + (hits.join() || 'nothing sent')); await ctx.close();
+  }
   // 2. the People tab
-  let mode = 200, asked = [];
+  let mode = 200, raw = '', asked = [];
   for (const w of [1280, 375]) {
     const ctx = await br.newContext({ viewport: { width: w, height: 800 } });
     await ctx.route('**/*', r => {
       const u = r.request().url();
-      if (u.startsWith('https://db.test/')) { asked.push(u + r.request().postData()); return r.fulfill({ status: mode, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(mode === 200 ? DATA : {}) }); }
+      if (u.startsWith('https://db.test/')) { asked.push(u + r.request().postData()); return r.fulfill({ status: mode, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: raw || JSON.stringify(mode === 200 ? DATA : {}) }); }
       if (u.includes('/tttps-hub/logos/') || u.includes('/public/')) return r.fulfill({ contentType: 'image/png', body: '' });
       return u.startsWith('https://www.prototypeflx.com/') ? r.fulfill({ contentType: 'text/html', body: host }) : r.fulfill({ status: 404, body: '' });
     });
@@ -65,6 +77,11 @@ const DATA = { people: [
     await p.getByLabel('Show people who used').selectOption(''); await p.getByLabel('Find a person').fill('beta'); ok((await names()).length === 2, w + ': search by cohort');
     await p.getByLabel('Find a person').fill('zzz'); ok(await p.getByText('Nobody matches that search.').isVisible(), w + ': empty search says so');
     if (w === 1280) {
+      const box = p.getByLabel('Find a person'), re = p.locator('.uc-find .uc-btn');
+      await box.fill('no'); await p.evaluate(() => document.querySelector('.uc-find .uc-btn').click()); await p.keyboard.type('va'); await p.waitForTimeout(300); await p.keyboard.type('b');
+      ok(await box.inputValue() === 'novab' && (await names()).join() === 'NovaByte' && await re.innerText() === 'Refresh', 'typing carries on through a refresh');
+      await p.keyboard.press('Escape'); ok(await box.isVisible(), 'Escape in the search box does not close Universal Command'); await box.fill('');
+      for (const bad of ['<html>wifi', '{}']) { raw = bad; await re.click(); ok(await p.getByText("The list didn't load.").waitFor({ timeout: 3000 }).then(() => 1, () => 0), 'bad reply explained: ' + bad); raw = ''; await p.getByRole('button', { name: 'Refresh', exact: true }).click(); await re.waitFor(); }
       mode = 403; await p.getByRole('button', { name: 'Refresh', exact: true }).last().click(); ok(await p.getByText('This list is for the Master Host.').waitFor().then(() => 1, () => 0), 'refusal is shown');
       mode = 200; await p.getByRole('tab', { name: 'All apps' }).click(); ok(await p.locator('.uc-card').first().isVisible(), 'All apps still opens');
     }

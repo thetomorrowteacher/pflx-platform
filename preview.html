@@ -103455,6 +103455,7 @@ window.PFLX_HT_EXTRA = function (H) {
 .uc-find { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .uc-find input, .uc-find select { font: inherit; font-size: 12px; color: #e6ecff; background: #0a0e1e; border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 7px 12px; min-width: 0; }
 .uc-find input { flex: 1 1 200px; max-width: 320px; }
+@media (max-width: 600px) { .uc-find input { max-width: none; } }
 .uc-find input:focus-visible, .uc-find select:focus-visible, .uc-tw:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
 .uc-tw { overflow-x: auto; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; }
 .uc-t { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
@@ -103719,7 +103720,7 @@ window.PFLX_HT_EXTRA = function (H) {
     bodyEl.appendChild(peopleEl);
     root.appendChild(top); root.appendChild(tabsEl); root.appendChild(bodyEl);
     document.body.appendChild(root);
-    root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !byId[current]) close(); });
+    root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !byId[current] && !(e.target.matches && e.target.matches('input, select'))) close(); });
   }
   function card(a) {
     var s = live[a.id];
@@ -103850,13 +103851,18 @@ window.PFLX_HT_EXTRA = function (H) {
     if (ppl.busy) return;
     var pass = ''; try { pass = window.pflxAuth.token(); } catch (e) {}
     if (!pass || !isMaster()) { ppl.data = null; ppl.error = 'Log in to PFLX again to see this list.'; renderPeople(); return; }
-    ppl.busy = true; ppl.error = ''; renderPeople();
+    ppl.busy = true; ppl.error = '';
+    var again = ppl.data && peopleEl.querySelector('.uc-find .uc-btn');
+    if (again) again.textContent = 'Refreshing…'; else renderPeople();
     fetch((window.PFLX_SUPABASE_URL || '') + '/functions/v1/app-seen/v1/people', { method: 'POST', body: JSON.stringify({ token: pass }) })
       .then(function (r) {
         if (r.status === 401) throw new Error('Log in to PFLX again to see this list.');
         if (r.status === 403) throw new Error('This list is for the Master Host.');
         if (!r.ok) throw new Error('The list didn\'t load. Press Refresh to try again.');
-        return r.json();
+        return r.json().catch(function () { return null; }).then(function (d) {
+          if (!d || !Array.isArray(d.people)) throw new Error('The list didn\'t load. Press Refresh to try again.');
+          return d;
+        });
       }, function () { throw new Error('Could not reach PFLX. Check your internet connection, then press Refresh.'); })
       .then(function (d) { ppl.data = d; }, function (e) { ppl.error = e.message; })
       .then(function () { ppl.busy = false; renderPeople(); });
@@ -103864,6 +103870,9 @@ window.PFLX_HT_EXTRA = function (H) {
   function stat(n, label) { return h('div', { class: 'uc-stat' }, [h('b', { text: num(n) }), h('small', { text: label })]); }
   function renderPeople() {
     if (!peopleEl) return;
+    // a refresh redraws the list: keep the person's place (typing, focus, sideways scroll)
+    var on = peopleEl.contains(document.activeElement) ? document.activeElement : null, at = on && on.selectionStart;
+    var spot = on && (on.getAttribute('aria-label') || (on.tagName === 'BUTTON' && 'Refresh')), left = ppl.table ? ppl.table.scrollLeft : 0;
     peopleEl.innerHTML = '';
     var d = ppl.data;
     peopleEl.appendChild(h('div', { class: 'uc-sec', text: 'People' }));
@@ -103888,6 +103897,11 @@ window.PFLX_HT_EXTRA = function (H) {
     ppl.table = h('div', { class: 'uc-tw', tabindex: '0', role: 'region', 'aria-label': 'People and the apps they use' });
     peopleEl.appendChild(ppl.table);
     drawTable();
+    ppl.table.scrollLeft = left;
+    [q, sel, ppl.table, peopleEl.querySelector('.uc-find .uc-btn')].forEach(function (el) {
+      if (spot && (el.getAttribute('aria-label') || 'Refresh') === spot) el.focus({ preventScroll: true });
+    });
+    if (spot === 'Find a person' && at != null) q.setSelectionRange(at, at);
     peopleEl.appendChild(h('div', { class: 'uc-note', style: 'margin-top:12px', text: 'Counting started when this list went live, so “Not yet” can include people who used an app before then. It keeps only the app, first and last times, and days used.' }));
 
     peopleEl.appendChild(h('div', { class: 'uc-sec', text: 'Tomorrow Teacher site' }));
@@ -104142,9 +104156,10 @@ html[data-pflx-skin] #pflx-xr.pflx-win.is-popped { border-radius: 0 !important; 
 html[data-pflx-skin] #pflx-dock.pflx-win { overflow: hidden; }
 html[data-pflx-skin] .pflx-win :is(.xr-sec, .xr-grp, .uc-sec) { color: var(--win-title-ink) !important; opacity: .8; font-family: var(--win-title-font) !important; }
 html[data-pflx-skin] .pflx-win :is(.xr-name, .uc-title) { font-family: var(--win-title-font) !important; color: var(--win-title-ink) !important; text-shadow: none !important; }
-html[data-pflx-skin] .pflx-win :is(.xr-b, .uc-btn, .uc-card, .xr-app) {
+html[data-pflx-skin] .pflx-win :is(.xr-b, .uc-btn, .uc-card, .xr-app, .uc-stat, .uc-find input, .uc-find select) {
   background: var(--win-t-bg, rgba(255,255,255,.05)) !important; border-color: var(--win-t-bd, color-mix(in srgb, var(--win-edge) 35%, transparent)) !important;
   border-radius: var(--win-f-r, 8px) !important; }
+html[data-pflx-skin] .pflx-win .uc-tw { border-color: var(--win-edge) !important; }
 html[data-pflx-skin] .pflx-win :is(.xr-b, .uc-btn, .uc-card):hover { border-color: var(--win-edge) !important; box-shadow: 0 0 14px -6px var(--win-edge); }
 html[data-pflx-skin] .pflx-win .uc-btn.is-hot { background: var(--win-edge) !important; color: #05070f !important; }
 html[data-pflx-skin] .pflx-win .uc-tab[aria-selected="true"] { border-color: var(--win-edge) !important; background: var(--win-t-bg, rgba(255,255,255,.06)) !important; }
