@@ -1,47 +1,46 @@
-// Activity Guide map: ids agree across the map, compare() reports the right changes, and the page renders read-only.
+// Season template: the plan matches Ennis's week list, plan() lays it on any start date, and the page renders read-only.
 // Usage: node test_guide_map.js   (set SHOTS=/dir to save screenshots)
 const fs = require('fs'), { chromium } = require('playwright');
-const { compare } = require('./public/activity-guide/guide-map.js');
+const { plan } = require('./public/activity-guide/guide-map.js');
 const map = JSON.parse(fs.readFileSync(__dirname + '/public/activity-guide/map.json', 'utf8'));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? 'PASS' : 'FAIL', m); };
-const T = n => 'task-17878500000' + String(n).padStart(2, '0'), BB = 'proj-1787740348737';
-const names = ['Client Briefing', 'Client Profile', 'Empathy Map', 'Phase 1 Submission', 'Spark Lab', "Developer's Workshop", 'FeedForward Force', 'Exhibit Design', 'Self Evaluation', 'Access the Layout', 'Round 1', 'Generate 3 Ideas', 'Select and Refine', 'Ideation Plan Layout'];
-const AE = ['1787021593361', '1787021848606', '1787022127347', '1787022460367', '1787022700272', '1787023357430'];
-const round = i => 'cp-2027-' + (i < 4 ? 'gamma' : i === 4 || i > 8 ? 'delta' : i < 7 ? 'zeta' : 'omega');
+const uniq = a => new Set(a).size === a.length, [s1, s2] = map.seasons;
+const weekly = s => s.letters.map((l, i) => l + ':' + s.projects.filter(p => p.weeks.includes(i + 1)).map(p => p.key).join('+')).join(' ');
+ok(weekly(s1) === 'Alpha:alter-ego Beta:alter-ego Gamma:digital-citizen Delta:digital-citizen Epsilon:digital-citizen Zeta:brandbuilder-1 Theta:sparklab Iota:sparklab Kappa:pitch-stage Lambda:pitch-stage', 'Season 1 weeks');
+ok(weekly(s2) === 'Nu:developers-workshop-1 Omicron:developers-workshop-1 Pi:developers-workshop-1 Rho:feedforward Sigma:developers-workshop-2 Tau:developers-workshop-2 Chi:developers-workshop-2 Xi:creators-showdown Psi:creators-showdown Omega:creators-showdown+final-reload', 'Season 2 weeks');
+const projects = map.seasons.flatMap(s => s.projects), guide = projects.flatMap(p => p.turnIns);
+ok(guide.map(c => c.asbgvGuide).sort((a, b) => a - b).join() === Array.from({ length: 14 }, (_, i) => i + 1).join(), 'work from ASBGV items 1 to 14 appears once each');
+ok(uniq(projects.map(p => p.key)) && projects.every(p => p.turnIns.every(g => p.weeks.includes(g.week))) && uniq(guide.map(g => g.id)), 'project and turn-in ids unique, every turn-in inside its project weeks');
+ok(!guide.some(c => c.copySupportFrom.some(t => guide.some(d => d.copyTurnInFrom === t))), 'no supporting task is also a turn-in');
+ok(guide.every(c => c.steps.every((s, i) => s.id === `${c.id}.s${i + 1}`)), 'step ids follow file order');
+ok(!/\bCP\d|Checkpoint \d/.test(JSON.stringify(map)) && /unchanged/.test(map.otherTracks[0].status), 'ASBGV numbers are never used as template ids or names');
+ok(!/20\d\d-\d\d/.test(JSON.stringify(map).replace(/"exampleStart":"[^"]*"/, '')), 'no dates in the template beyond one example');
 const live = () => ({
-  projects: [[BB, 'BrandBuilder'], ['proj-1786963491771', 'Alter Ego'], ['proj-1787761718364', 'SparkLab']].map(([id, name]) => ({ id, name })),
-  tasks: names.map((title, i) => ({ id: T(i + 1), title, roundId: round(i), submissions: [] })).concat(AE.map((n, i) => ({ id: 'task-' + n, title: 'Alter Ego ' + (i + 1), roundId: 'cp-2027-alpha', submissions: [] }))),
-  checkpoints: ['alpha', 'gamma', 'delta', 'zeta', 'omega'].map(k => ({ id: 'cp-2027-' + k, name: 'Checkpoint ' + k[0].toUpperCase() + k.slice(1) })) });
-const cps = map.projects.flatMap(p => p.checkpoints), uniq = a => new Set(a).size === a.length;
-ok(cps.map(c => c.id).sort((a, b) => a.slice(2) - b.slice(2)).join() === Array.from({ length: 14 }, (_, i) => 'CP' + (i + 1)).join(), 'Guide 1 to 14, once each');
-ok(uniq(cps.map(c => c.turnInTaskId)), 'every checkpoint has its own turn-in task');
-ok(!cps.some(c => c.supportingTaskIds.some(t => cps.some(d => d.turnInTaskId === t))), 'no supporting task is also a turn-in');
-ok(cps.every(c => c.steps.every((s, i) => s.id === `${c.id}.${i + 1}`)), 'step ids follow file order');
-ok(map.projects.every(p => map.windows.some(w => w.id === p.windowId)), 'every project sits in a two-week checkpoint');
-ok(uniq(map.projects.map(p => p.id)) && map.projects.length === 8, 'eight projects, unique ids');
-const k = (r, kind) => r.changes.filter(c => c.kind === kind).length;
-const now = live(), frozen = JSON.stringify(now), r = compare(map, now);
-ok(k(r, 'project') === 5 && k(r, 'task') === 10 && k(r, 'label') === 4 && k(r, 'window') === 4 && k(r, 'move') === 7 && r.ready === 0, 'today: ' + ['project', 'task', 'label', 'window', 'move'].map(x => k(r, x) + ' ' + x).join(', '));
-ok(JSON.stringify(now) === frozen, 'compare() leaves the records untouched');
-const done = live();
-map.projects.forEach(p => { if (!done.projects.some(x => x.id === p.id)) done.projects.push({ id: p.id }); });
-cps.forEach(c => { let t = done.tasks.find(x => x.id === c.turnInTaskId); if (!t) done.tasks.push(t = { id: c.turnInTaskId }); t.guideCheckpointId = c.id; });
-map.projects.forEach(p => p.checkpoints.forEach(c => [c.turnInTaskId, ...c.supportingTaskIds].forEach(id => { done.tasks.find(t => t.id === id).roundId = c.windowId || p.windowId; })));
-done.checkpoints.forEach(c => { c.name = map.windows.find(w => w.id === c.id).name; });
-ok(compare(map, done).changes.length === 0 && compare(map, done).ready === 14, 'after the changes: nothing left to do');
+  seasons: [{ id: 'old', name: 'PFLX Fall Forward', status: 'completed', startDate: '2026-10-04', endDate: '2026-12-05' },
+    { id: 'season-2027-vision', name: 'From Vision to Reality', status: 'inactive', startDate: '2027-01-25', endDate: '2027-04-04', schedule: [{ at: '2027-01-25', to: 'active', firedAt: null }] }],
+  tasks: [{ id: 'a', submissions: [{}, {}] }, { id: 'b' }], checkpoints: [{ id: 'cp-2027-alpha', name: 'Checkpoint Alpha' }] });
+const now = live(), frozen = JSON.stringify([now, map]), r = plan(map, 's1', '2027-01-25', now, '2027-01-01');
+ok(r.checkpoints.map(c => c.letters.join('+') + ' ' + c.start + ' ' + c.end).join() === 'Alpha+Beta 2027-01-25 2027-02-07,Gamma+Delta 2027-02-08 2027-02-21,Epsilon+Zeta 2027-02-22 2027-03-07,Theta+Iota 2027-03-08 2027-03-21,Kappa+Lambda 2027-03-22 2027-04-04' && r.end === '2027-04-04', 'example start gives five two-week checkpoints to 4 April');
+ok(r.overlaps.length === 1 && r.overlaps[0].opens === '2027-01-25' && !r.warnings.length, 'flags the hidden season that opens by itself, not the completed one');
+ok(r.kept.submissions === 2 && JSON.stringify([now, map]) === frozen, 'plan() leaves records and template untouched');
+ok(plan(map, 's1', '2027-08-30', now, '2027-01-01').overlaps.length === 0 && plan(map, 's1', '2027-12-27', now, '2027-01-01').end === '2028-03-05', 'works on any date, across years and a leap day');
+const none = plan(map, 's2', '', now, '2027-01-01');
+ok(none.checkpoints.map(c => c.letters.join('+')).join() === 'Nu+Omicron,Pi+Rho,Sigma+Tau,Chi+Xi,Psi+Omega' && !none.start && !none.checkpoints[0].start, 'Season 2 lays out with no date');
+ok(plan(map, 's1', '2027-01-01', now, '2027-01-01').warnings.length === 1, 'warns when the start is not in the future');
+ok([r, none].map(x => x.turnIns).join() === '4,10', 'turn-ins: 4 in Season 1, 10 in Season 2');
 const js = fs.readFileSync(__dirname + '/public/activity-guide/guide-map.js', 'utf8');
 ok(!/mcSaveData|localStorage|supabase|method:/i.test(js), 'the page script has no way to save');
 (async () => {
   const src = fs.readFileSync(__dirname + '/preview.html', 'utf8');
   const css = src.slice(src.indexOf('        .mc-nav-btn {'), src.indexOf('        .mc-game-sub { display: none; }'));
   const at = src.indexOf('<div class="mc-panel" id="mc-panel-guidemap">'), panel = src.slice(at, src.indexOf('<div class="mc-panel" id="mc-panel-progress">', at));
-  const evil = live(); evil.tasks[3].title = '<img src=x onerror=window.__xss=1>';
-  const page = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>:root{--cyan:#00f0ff}body{margin:0;padding:16px;background:#0a0e1c;color:#e0e6ff;font-family:sans-serif}${css}</style>${panel}
-<script>let mcProjects=${JSON.stringify(evil.projects)},mcTasks=${JSON.stringify(evil.tasks)},mcCheckpoints=${JSON.stringify(evil.checkpoints)};</script><script src="/public/activity-guide/guide-map.js"></script>`.replace('<img src=x onerror', '\\u003cimg src=x onerror');
-  const br = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const evil = live(); evil.seasons[1].name = '<img src=x onerror=window.__xss=1>';
+  const page = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>:root{--cyan:#00f0ff;color-scheme:dark}body{margin:0;padding:16px;background:#0a0e1c;color:#e0e6ff;font-family:sans-serif}${css}</style>${panel}
+<script>let mcSeasons=${JSON.stringify(evil.seasons)},mcTasks=${JSON.stringify(evil.tasks)},mcCheckpoints=${JSON.stringify(evil.checkpoints)};</script><script src="/public/activity-guide/guide-map.js"></script>`.replace('<img src=x onerror', '\\u003cimg src=x onerror');
+  const br = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   for (const w of [1280, 375]) {
     let broken = true; const errs = [], other = [];
-    const p = await br.newPage({ viewport: { width: w, height: 900 } }); p.on('pageerror', e => errs.push(e.message));
+    const p = await br.newPage({ viewport: { width: w, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 }); p.on('pageerror', e => errs.push(e.message));
     await p.route('**/*', q => {
       const u = new URL(q.request().url()).pathname;
       if (u === '/') return q.fulfill({ contentType: 'text/html', body: page });
@@ -50,12 +49,18 @@ ok(!/mcSaveData|localStorage|supabase|method:/i.test(js), 'the page script has n
       other.push(q.request().method() + u); return q.fulfill({ status: 404, body: '' });
     });
     await p.goto('https://pflx.test/'); await p.evaluate(() => { document.getElementById('mc-panel-guidemap').classList.add('active'); mcRenderGuideMap(); });
-    await p.getByText('did not load').waitFor(); broken = false; await p.getByRole('button', { name: 'Refresh' }).click(); await p.locator('.mc-table').waitFor();
-    ok(await p.locator('.mc-table tbody tr').count() === 2, w + ': error, then Refresh shows BrandBuilder');
+    await p.getByText('did not load').waitFor(); broken = false; await p.getByRole('button', { name: 'Refresh' }).click(); await p.locator('[data-guide-checkpoint]').first().waitFor();
+    ok(await p.locator('[data-guide-checkpoint]').count() === 5 && /25 Jan 2027 to 7 Feb 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()), w + ': error, then Refresh shows five dated checkpoints');
+    ok(!await p.evaluate(() => window.__xss) && !errs.length && !other.filter(x => !/favicon/.test(x)).length, w + ': names escaped, no errors, no other requests ' + errs + other);
+    await p.evaluate(() => { mcSeasons[1].name = 'From Vision to Reality'; mcRenderGuideMap(); });
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/season1-${w}.png`, fullPage: true });
+    await p.getByLabel('Start date').fill('2027-08-30'); await p.getByLabel('Start date').dispatchEvent('change');
+    ok(/30 Aug 2027 to 12 Sept? 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()) && await p.evaluate(() => document.activeElement.id) === 'mc-guide-start', w + ': a new start date moves every checkpoint, keeps focus');
+    await p.getByRole('button', { name: 'Season 2' }).click();
+    await p.locator('[data-guide-toggle="s2-c2"]').click();
+    ok(/weeks 3 and 4/.test(await p.locator('[data-guide-checkpoint="s2-c2"]').innerText()) && await p.locator('.mc-table tbody tr').count() === 7, w + ': Season 2 with no date, Pi + Rho shows its seven turn-ins');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': no sideways page scroll');
-    ok(!await p.evaluate(() => window.__xss) && !errs.length && !other.filter(x => !/favicon/.test(x)).length, w + ': titles escaped, no errors, no other requests ' + errs + other);
-    await p.evaluate(t => { mcTasks.forEach((x, i) => { x.title = t[i] || x.title; }); mcRenderGuideMap(); }, names);
-    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/guide-map-${w}.png`, fullPage: true });
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/season2-${w}.png`, fullPage: true });
     await p.getByRole('button', { name: 'Hide work' }).click();
     ok(await p.locator('.mc-table').count() === 0 && await p.evaluate(() => document.activeElement.textContent) === 'Show work', w + ': hides, keeps focus'); await p.close();
   }

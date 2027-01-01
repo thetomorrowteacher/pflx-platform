@@ -1,44 +1,63 @@
-# Activity Guide map
+# PFLX season template
 
-`public/activity-guide/map.json` places each Activity Guide item (1 to 14) in a season project, a two-week PFLX checkpoint and one turn-in task. Mission Control > Activity Guide compares the map with the live records. The page is host-only and read only.
+`public/activity-guide/map.json` is the official PFLX season template: which letter, project, module and turn-in belongs to each week of Season 1 and Season 2. Mission Control > Activity Guide lays it over a start date. The page is host-only and read only.
 
-## Letters and numbers
+## Two tracks, kept separate
 
-- PFLX and Helm share the same two-week windows. PFLX gives each window a Greek letter (`windows` in the map). Helm gives it a number.
-- The letters, dates and the project in each window are suggestions. Change them only in `map.json`.
-- The five existing `cp-2027-*` records already cover these five windows, so they keep their ids and only their names change. An id's letter does not match its new name: `cp-2027-gamma` becomes Beta.
-- Guide numbers 1 to 14 stay as a reference, because Google Classroom and past grades use them. Helm's window numbers must not reuse them. Continuing from 15 avoids a clash.
-- The split of Guide 4 to 13 across SparkLab, Developer's Workshop and FeedForward is proposed, not settled.
+- **ASBGV Activity Guide.** Stays as it is for the ASBGV classes, with its own numbers (1 to 14) and dates. Its data is `tttps-hub/helm/guide/data.json`.
+- **PFLX template.** Has its own ids, such as `sparklab.t1`. `asbgvGuide` on a turn-in only records which ASBGV item the work came from. It must not be used to run a PFLX season.
+
+## Letters, weeks and dates
+
+- One letter is one week. Two letters make one two-week checkpoint. A season is ten weeks.
+- The template holds no dates. Week 1 starts on the date a host picks. 25 January 2027 is only an example for Season 1.
+- Checkpoint keys are `s1-c1` to `s1-c5` and `s2-c1` to `s2-c5`. Season and Helm numbers can be built from them. Helm must not show them as ASBGV item numbers.
+- `Eta`, `Mu`, `Upsilon` and `Phi` are not used, and `Xi` comes after `Chi`, as in the plan.
+- Not settled: whether the work from ASBGV items 10 to 13 stays in Rho or moves to Developer's Workshop 2; which week inside a project each turn-in falls in; turn-ins for Digital Citizen, Pitch Stage, Creator's Showdown and Final Reload.
+
+## Starting a season creates copies
+
+Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later.
+
+Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move their tasks, and attach their rewards (Beta Tester on Zeta, BrandBuilder and Portfolio Developer on Omega) to different work.
+
+## Before go-live
+
+1. Turn off the 25 January automatic opening on `season-2027-vision` and its five checkpoints. Otherwise two seasons open together, and `pflxCurrentLiveSeason` uses whichever is listed first.
+2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today.
+3. Update or remove **Scaffold 10-Week Program**. `pflxScaffoldProgram` deletes an inactive checkpoint that has no tasks, projects or jobs in its own lists when its name contains a retired letter. The match is on any part of the name, so `eta` also matches Beta and Zeta. Every new checkpoint must also list its tasks in `taskIds`.
+4. Choose a start date in the future. Scheduled openings that are already due fire at once, and an open checkpoint past its end date applies late fines.
+5. Carry the template id on each copied record (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
+6. Decide the rewards for each new checkpoint. Copies must not carry old rewards by default.
 
 ## One route for each grade
 
-1. A player submits the checkpoint's turn-in task in Mission Control.
+1. A player submits the turn-in task in Mission Control.
 2. A host approves it in Mission Control, or in Helm. Helm sends its decision to Mission Control, which records it.
 3. Trellis reads the approved Mission Control submission and records it once (`mc:<taskId>|<standard>`).
 
-Helm also sends live polls and markups to Trellis. Those are formative and are not checkpoint scores.
+Helm also sends live polls and markups to Trellis. Those are formative and are not checkpoint scores. Connect checkpoints through tasks, because a project in several checkpoints' `projectIds` has its tasks counted in each of them (`pflxPlayerCheckpointProgress`).
 
-## Rules
+## What X-Live needs
 
-- Each Guide item has one turn-in task. Only that task carries standards. Step ids are `CP5.1`, `CP5.2` and so on, in the order Helm lists them.
-- Connect checkpoints through tasks (`roundId`). A project in several checkpoints' `projectIds` has its tasks counted in each of them, except tasks due after that checkpoint ends (`pflxPlayerCheckpointProgress`).
+X-Live finds checkpoints by the Greek word in the name (`cpKeyFromName`), and the last record with that word wins. It knows ten letters with fixed content. With this template:
 
-## What Mission Control needs at go-live
+- Epsilon, Pi, Rho, Theta, Iota, Kappa, Lambda, Tau, Chi and Xi match nothing.
+- Gamma, Delta and Zeta match, but show the older content (BrandBuilder Phase 1, SparkLab, and Prototype Workshop).
+- A name with two letters matches only one of them.
 
-- `guideCheckpointId` on each turn-in task, such as `CP5`. This is a new field. Before writing it, check that the task form and cloud sync keep fields they do not know.
-- Ten new turn-in tasks (Guide 2 and 5 to 13), five new projects, four checkpoint renames and seven task moves. The page lists each one.
+X-Live should find the checkpoint by season and template key, and read its content from this template. It only reads Mission Control, so no record is at risk. It had no saved checkpoint setups on 1 January 2027.
 
 ## What Helm needs to provide
 
-- Return each task's `guideCheckpointId` in `helm.mc_feed`, so a Guide checkpoint opens its own waiting submissions.
-- Use `map.json` for the project and task behind each Guide checkpoint.
-- Post no `checkpoint` score to Trellis for a task in the map.
-- Correct two items in `guide/data.json`: the Guide 13 due date (Helm 17 December, Guide 18 December) and the Guide 14 step numbers (29 to 37, while the Guide uses 29 to 33 for 13).
+- Return `templateItem` in `helm.mc_feed`, so a PFLX turn-in opens its own waiting submissions.
+- Keep the ASBGV guide and the PFLX template apart, and number PFLX checkpoints by season.
+- Post no checkpoint score to Trellis for a task that came from the template.
 
 ## What Trellis needs to provide
 
 - The Mission Control connection switched on (`school/setup/connect`).
-- A standard, type and level for each turn-in task in its task map (`pmap`), and for no other task in the map.
+- A standard, type and level for each turn-in, kept by `templateItem`. Its task map (`pmap`) is keyed by task id, and every started season has new task ids.
 
 ## Open reporting: any user to any organization
 
