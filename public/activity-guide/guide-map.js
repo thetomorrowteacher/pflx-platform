@@ -63,14 +63,14 @@
         var steps = !g.steps.length ? '' : '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;color:var(--cyan);">' + g.steps.length + ' steps</summary><ol style="margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.7;">' +
             g.steps.map(function (x) { return '<li>' + esc(x.name) + '</li>'; }).join('') + '</ol></details>';
         return '<tr><td style="white-space:nowrap;">' + esc(letter) + '</td><td style="min-width:190px;"><strong>' + esc(g.name) + '</strong>' +
-            muted(g.phase + ' · from ASBGV item ' + g.asbgvGuide) + steps +
+            (g.asbgvGuide.length ? muted((g.phase ? g.phase + ' · ' : '') + 'from ASBGV item' + (g.asbgvGuide.length > 1 ? 's ' : ' ') + g.asbgvGuide.join(' and ')) : '') + steps +
             '</td>' +
-            '<td>' + (g.undecided ? pill('Not settled', '#f5c842', '245,200,66') : g.copyTurnInFrom ? pill('Copy of today’s task', '#22c55e', '34,197,94') : pill('New task', '#00f0ff', '0,240,255')) + '</td></tr>';
+            '<td>' + (g.copyTurnInFrom ? pill('Copy of today’s task', '#22c55e', '34,197,94') : pill('New task', '#00f0ff', '0,240,255')) + '</td></tr>';
     }
 
     function checkpointCard(cp, season) {
-        var open = openKey === cp.key, notes = {};
-        var rows = cp.projects.map(function (p) { return p.turnIns.map(function (g) { if (g.undecided) notes[g.undecided] = 1; return guideRow(g, season.letters[g.week - 1]); }).join(''); }).join('');
+        var open = openKey === cp.key;
+        var rows = cp.projects.map(function (p) { return p.turnIns.map(function (g) { return guideRow(g, season.letters[g.week - 1]); }).join(''); }).join('');
         return '<div class="mc-card" data-guide-checkpoint="' + esc(cp.key) + '">' +
             '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:200px;"><div class="mc-card-title" style="margin-bottom:0;">' + esc(cp.letters.join(' + ')) + '</div>' +
             muted('Checkpoint ' + cp.number + ' of 5 · ' + (cp.start ? day(cp.start) + ' to ' + day(cp.end) : 'weeks ' + cp.weeks.join(' and '))) + '</div>' +
@@ -78,7 +78,7 @@
             '<ul style="list-style:none;margin:12px 0 0;padding:0;font-size:13px;line-height:1.5;">' + cp.projects.map(function (p) {
                 return '<li style="margin-top:8px;"><strong>' + esc(p.project.name) + '</strong> <span style="color:rgba(255,255,255,0.55);">' + esc(p.letters.join(', ')) + '</span>' + (p.project.note ? muted(p.project.note) : '') + '</li>';
             }).join('') + '</ul>' +
-            (cp.turnIns && open ? '<div style="overflow-x:auto;margin-top:16px;"><table class="mc-table"><thead><tr><th>Week</th><th>Work</th><th>Turn-in task</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + Object.keys(notes).map(muted).join('') : '') + '</div>';
+            (cp.turnIns && open ? '<div style="overflow-x:auto;margin-top:16px;"><table class="mc-table"><thead><tr><th>Week</th><th>Work</th><th>Turn-in task</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') + '</div>';
     }
 
     function effectsCard(r) {
@@ -98,7 +98,7 @@
         /* global mcSeasons, mcTasks, mcCheckpoints */
         var start = starts[seasonKey] || '';
         var r = plan(loaded, seasonKey, start, { seasons: mcSeasons, tasks: mcTasks, checkpoints: mcCheckpoints }, new Date().toISOString().slice(0, 10));
-        body.innerHTML = (loaded.status === 'draft' ? '<div class="mc-card" style="border-color:rgba(245,200,66,0.35);font-size:13px;"><strong style="color:#f5c842;">Draft official PFLX template.</strong> This page only reads. Picking a date here saves nothing, and players see no change. ' + esc(loaded.otherTracks[0].note) + '</div>' : '') +
+        body.innerHTML = (loaded.status === 'draft' ? '<div class="mc-card" style="border-color:rgba(245,200,66,0.35);font-size:13px;"><strong style="color:#f5c842;">Draft official PFLX template.</strong> This page only reads. Picking a date here saves nothing, and players see no change. ' + esc(loaded.proposed) + ' ' + esc(loaded.otherTracks[0].note) + '</div>' : '') +
             '<div class="mc-card"><div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;"><div role="group" aria-label="Season" style="display:flex;gap:8px;">' +
             loaded.seasons.map(function (s) { var on = s.key === seasonKey; return '<button class="mc-btn' + (on ? ' mc-btn-purple' : '') + '" aria-pressed="' + on + '" data-guide-season="' + esc(s.key) + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
             '<label style="font-size:12px;color:rgba(255,255,255,0.7);">Start date<input type="date" id="mc-guide-start" value="' + esc(start) + '" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;"></label>' +

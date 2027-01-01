@@ -13,7 +13,7 @@
 - The template holds no dates. Week 1 starts on the date a host picks. 25 January 2027 is only an example for Season 1.
 - Checkpoint keys are `s1-c1` to `s1-c5` and `s2-c1` to `s2-c5`. Season and Helm numbers can be built from them. Helm must not show them as ASBGV item numbers.
 - `Eta`, `Mu`, `Upsilon` and `Phi` are not used, and `Xi` comes after `Chi`, as in the plan.
-- Not settled: whether the work from ASBGV items 10 to 13 stays in Rho or moves to Developer's Workshop 2; which week inside a project each turn-in falls in; turn-ins for Digital Citizen, Pitch Stage, Creator's Showdown and Final Reload.
+- Each week has one turn-in and Omega has two: 21 in all. They are proposals from the draft official guide and wait for Ennis's review. Work from ASBGV items 10 to 13 becomes short retests inside Developer's Workshop 2, with no turn-ins of their own.
 
 ## Starting a season creates copies
 

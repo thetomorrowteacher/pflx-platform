@@ -9,8 +9,9 @@ const weekly = s => s.letters.map((l, i) => l + ':' + s.projects.filter(p => p.w
 ok(weekly(s1) === 'Alpha:alter-ego Beta:alter-ego Gamma:digital-citizen Delta:digital-citizen Epsilon:digital-citizen Zeta:brandbuilder-1 Theta:sparklab Iota:sparklab Kappa:pitch-stage Lambda:pitch-stage', 'Season 1 weeks');
 ok(weekly(s2) === 'Nu:developers-workshop-1 Omicron:developers-workshop-1 Pi:developers-workshop-1 Rho:feedforward Sigma:developers-workshop-2 Tau:developers-workshop-2 Chi:developers-workshop-2 Xi:creators-showdown Psi:creators-showdown Omega:creators-showdown+final-reload', 'Season 2 weeks');
 const projects = map.seasons.flatMap(s => s.projects), guide = projects.flatMap(p => p.turnIns);
-ok(guide.map(c => c.asbgvGuide).sort((a, b) => a - b).join() === Array.from({ length: 14 }, (_, i) => i + 1).join(), 'work from ASBGV items 1 to 14 appears once each');
+ok(projects.flatMap(p => p.turnIns.flatMap(t => t.asbgvGuide).concat(p.retestsFromAsbgv || [])).sort((a, b) => a - b).join() === Array.from({ length: 14 }, (_, i) => i + 1).join(), 'work from ASBGV items 1 to 14 appears once each');
 ok(uniq(projects.map(p => p.key)) && projects.every(p => p.turnIns.every(g => p.weeks.includes(g.week))) && uniq(guide.map(g => g.id)), 'project and turn-in ids unique, every turn-in inside its project weeks');
+ok(map.seasons.every(s => s.letters.every((l, i) => s.projects.flatMap(p => p.turnIns).filter(t => t.week === i + 1).length === (l === 'Omega' ? 2 : 1))), 'one turn-in a week, two in Omega');
 ok(!guide.some(c => c.copySupportFrom.some(t => guide.some(d => d.copyTurnInFrom === t))), 'no supporting task is also a turn-in');
 ok(guide.every(c => c.steps.every((s, i) => s.id === `${c.id}.s${i + 1}`)), 'step ids follow file order');
 ok(!/\bCP\d|Checkpoint \d/.test(JSON.stringify(map)) && /unchanged/.test(map.otherTracks[0].status), 'ASBGV numbers are never used as template ids or names');
@@ -27,7 +28,7 @@ ok(plan(map, 's1', '2027-08-30', now, '2027-01-01').overlaps.length === 0 && pla
 const none = plan(map, 's2', '', now, '2027-01-01');
 ok(none.checkpoints.map(c => c.letters.join('+')).join() === 'Nu+Omicron,Pi+Rho,Sigma+Tau,Chi+Xi,Psi+Omega' && !none.start && !none.checkpoints[0].start, 'Season 2 lays out with no date');
 ok(plan(map, 's1', '2027-01-01', now, '2027-01-01').warnings.length === 1, 'warns when the start is not in the future');
-ok([r, none].map(x => x.turnIns).join() === '4,10', 'turn-ins: 4 in Season 1, 10 in Season 2');
+ok([r, none].map(x => x.turnIns).join() === '10,11', 'turn-ins: 10 in Season 1, 11 in Season 2');
 const js = fs.readFileSync(__dirname + '/public/activity-guide/guide-map.js', 'utf8');
 ok(!/mcSaveData|localStorage|supabase|method:/i.test(js), 'the page script has no way to save');
 (async () => {
@@ -58,7 +59,7 @@ ok(!/mcSaveData|localStorage|supabase|method:/i.test(js), 'the page script has n
     ok(/30 Aug 2027 to 12 Sept? 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()) && await p.evaluate(() => document.activeElement.id) === 'mc-guide-start', w + ': a new start date moves every checkpoint, keeps focus');
     await p.getByRole('button', { name: 'Season 2' }).click();
     await p.locator('[data-guide-toggle="s2-c2"]').click();
-    ok(/weeks 3 and 4/.test(await p.locator('[data-guide-checkpoint="s2-c2"]').innerText()) && await p.locator('.mc-table tbody tr').count() === 7, w + ': Season 2 with no date, Pi + Rho shows its seven turn-ins');
+    ok(/weeks 3 and 4/.test(await p.locator('[data-guide-checkpoint="s2-c2"]').innerText()) && await p.locator('.mc-table tbody tr').count() === 2, w + ': Season 2 with no date, Pi + Rho shows its two turn-ins');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': no sideways page scroll');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/season2-${w}.png`, fullPage: true });
     await p.getByRole('button', { name: 'Hide work' }).click();
