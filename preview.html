@@ -66751,6 +66751,30 @@ RESPONSE RULES:
             } catch (e) {}
         });
 
+        // An embedded PFLX app asks X-Bot to open one of its X-Gems (the Arena's ProtoDev Sprint opens ProtoDev).
+        // The draft only fills the box: the player reads it and presses send.
+        window.addEventListener('message', function (ev) {
+            var m = ev.data;
+            if (typeof m === 'string') { if (m.indexOf('pflx_open_xgem') < 0) return; try { m = JSON.parse(m); } catch (e) { return; } }
+            if (!m || m.type !== 'pflx_open_xgem') return;
+            if (!/^https:\/\/(pflx-[a-z0-9-]+\.vercel\.app|([a-z0-9-]+\.)?prototypeflx\.com|thetomorrowteacher\.github\.io)$/.test(ev.origin)) return;
+            var framed = Array.prototype.some.call(document.querySelectorAll('iframe[data-app]'), function (f) { return f.contentWindow === ev.source; });
+            if (!framed) return;
+            var id = String(m.gem || ''), draft = String(m.draft || '').slice(0, 1200), G = window.pflxXGems;
+            var done = function (ok) { try { ev.source.postMessage(JSON.stringify({ type: 'pflx_open_xgem_result', ok: ok }), ev.origin); } catch (e) {} };
+            if (!G) return done(false);
+            Promise.resolve(G.load()).catch(function () {}).then(function () {
+                if (!G.usable().some(function (g) { return g.id === id; })) return done(false);
+                if (window.pflxDock && window.pflxDock.open) window.pflxDock.open('xbot'); // opens, never toggles shut
+                else if (!xbotPanelOpen) toggleXBotPanel();
+                try { switchXBotMode('chat'); } catch (e) {}
+                G.select(id);
+                var inp = document.getElementById('xbot-chat-input');
+                if (inp && draft && (!inp.value.trim() || inp.value === window.__xgemDraft)) { inp.value = draft; window.__xgemDraft = inp.value; }
+                done(true);
+            });
+        });
+
         function xbotRefreshAbilities() {
             var qa = document.getElementById('xbot-quick-actions');
             if (!qa) return;
