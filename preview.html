@@ -11564,7 +11564,7 @@
                             <!-- Activity Guide map: read only. Data and script in public/activity-guide/. -->
                             <div class="mc-panel" id="mc-panel-guidemap">
                                 <h1 class="mc-page-title">&#x1F5FA; Activity Guide</h1>
-                                <p class="mc-page-desc">The season template: which project and turn-in belongs to each week, on any start date.</p>
+                                <p class="mc-page-desc">The season template: which project and turn-in belongs to each week, from a shared start date.</p>
                                 <div style="display:flex;gap:10px;margin-bottom:16px;">
                                     <button class="mc-btn" onclick="if(window.mcRenderGuideMap)mcRenderGuideMap()" style="font-size:12px;padding:7px 14px;">&#x21BB; Refresh</button>
                                 </div>
@@ -31306,20 +31306,34 @@
         // Portal) reads through this one function so a season that has
         // ended stops showing everywhere at once, and a scheduled season
         // starts showing everywhere at once the moment its window opens.
-        function pflxCurrentLiveSeason() {
-            if (typeof mcSeasons === 'undefined' || !Array.isArray(mcSeasons)) return null;
+        // Cohorts can run different seasons side by side, so "the live season"
+        // depends on who is looking. Pass the viewer's cohort names to get
+        // THEIR season; pass nothing (host views) to get the first live one.
+        function pflxSeasonIsLive(s) {
+            if (!s || !(s.status === 'active' || s.active === true)) return false;
             var now = Date.now();
-            function live(s) {
-                if (!s) return false;
-                var flagged = (s.status === 'active') || s.active === true;
-                if (!flagged) return false;
-                var st = s.startDate ? Date.parse(s.startDate) : -Infinity;
-                var en = s.endDate ? (Date.parse(s.endDate) + 86399999) : Infinity;
-                if (isNaN(st)) st = -Infinity; if (isNaN(en)) en = Infinity;
-                return now >= st && now <= en;
-            }
-            return mcSeasons.find(live) || null;
+            var st = s.startDate ? Date.parse(s.startDate) : -Infinity;
+            var en = s.endDate ? (Date.parse(s.endDate) + 86399999) : Infinity;
+            if (isNaN(st)) st = -Infinity; if (isNaN(en)) en = Infinity;
+            return now >= st && now <= en;
         }
+        function pflxLiveSeasons() {
+            return (typeof mcSeasons !== 'undefined' && Array.isArray(mcSeasons)) ? mcSeasons.filter(pflxSeasonIsLive) : [];
+        }
+        // From a list: a season for one of these cohorts first, then one open to every cohort.
+        function pflxSeasonForCohorts(list, cohorts) {
+            var canon = function (c) { return String(window.pflxCohortCanon ? window.pflxCohortCanon(c) : (c || '')).trim().toLowerCase().replace(/\s+/g, ' '); };
+            var mine = (cohorts || []).map(canon).filter(Boolean);
+            function scope(s) { return s.allCohorts === false ? pflxSeasonCohortNames(s).map(canon) : []; }
+            return list.find(function (s) { return scope(s).some(function (c) { return mine.indexOf(c) >= 0; }); }) ||
+                list.find(function (s) { return !scope(s).length; }) || null;
+        }
+        function pflxCurrentLiveSeason(cohorts) {
+            var live = pflxLiveSeasons();
+            return Array.isArray(cohorts) ? pflxSeasonForCohorts(live, cohorts) : (live[0] || null);
+        }
+        window.pflxLiveSeasons = pflxLiveSeasons;
+        window.pflxSeasonForCohorts = pflxSeasonForCohorts;
         window.pflxCurrentLiveSeason = pflxCurrentLiveSeason;
 
         // ── Navigation ──────────────────────────────────────────────
@@ -31381,6 +31395,10 @@
                 var playersN  = (mcPlayers || []).filter(function (p) { return p && p.role !== 'admin' && !p.isHost && __inScope(p); }).length;
                 var pillCss = 'padding:5px 10px;border-radius:10px;font-size:12px;font-weight:700;background:rgba(8,10,18,0.55);border:1px solid rgba(255,255,255,0.12);color:rgba(255,255,255,0.85);backdrop-filter:blur(3px);';
                 var scopeArr = scopedCohorts || ['All Cohorts'];
+                var alsoOpen = pflxLiveSeasons().filter(function (x) { return x !== activeSeason; }).map(function (x) {
+                    var names = x.allCohorts === false ? pflxSeasonCohortNames(x) : [];
+                    return (x.name || 'Untitled Season') + ' (' + (names.length ? names.join(', ') : 'All Cohorts') + ')';
+                });
                 bar.style.position = 'relative';
                 bar.style.overflow = 'hidden';
                 bar.innerHTML =
@@ -31396,6 +31414,7 @@
                                 (activeSeason && (activeSeason.startDate || activeSeason.endDate)
                                     ? '<div style="font-family:\'Share Tech Mono\',monospace;font-size:11px;color:rgba(255,255,255,0.75);margin-top:1px;">' + escapeHtml((activeSeason.startDate || '') + (activeSeason.endDate ? ' → ' + activeSeason.endDate : '')) + '</div>'
                                     : '') +
+                                (alsoOpen.length ? '<div id="mc-season-bar-also" style="font-size:12px;color:rgba(255,255,255,0.75);margin-top:1px;">Also open: ' + escapeHtml(alsoOpen.join(' · ')) + '</div>' : '') +
                             '</div>' +
                         '</div>' +
                         '<div style="width:1px;height:32px;background:rgba(255,255,255,0.15);"></div>' +
@@ -31426,29 +31445,18 @@
         // image backdrop, name, dates, DAYS LEFT pill, progress line. Returns
         // '' when there's no live season or the viewer is outside a cohort-
         // scoped season (hosts always see it).
+        // Hosts get one card per live season; a player gets their cohort's.
         function pflxSeasonCardHtml(opts) {
             try {
                 opts = opts || {};
-                if (typeof mcSeasons === 'undefined' || !Array.isArray(mcSeasons)) return '';
                 var now = Date.now();
-                function live(sn) {
-                    if (!sn) return false;
-                    var flagged = sn.status === 'active' || sn.active === true;
-                    if (!flagged) return false;
-                    var st = sn.startDate ? Date.parse(sn.startDate) : -Infinity;
-                    var en = sn.endDate ? (Date.parse(sn.endDate) + 86399999) : Infinity;
-                    if (isNaN(st)) st = -Infinity; if (isNaN(en)) en = Infinity;
-                    return now >= st && now <= en;
+                if (opts.isHost && !opts.season) {
+                    return pflxLiveSeasons().map(function (s, i, all) {
+                        return pflxSeasonCardHtml({ season: s, isHost: true, marginBottom: i < all.length - 1 ? '10px' : opts.marginBottom });
+                    }).join('');
                 }
-                var season = pflxCurrentLiveSeason();
+                var season = opts.season || pflxCurrentLiveSeason(opts.myCohorts || []);
                 if (!season) return '';
-                var scope = (typeof pflxSeasonCohortNames === 'function') ? pflxSeasonCohortNames(season) : (Array.isArray(season.cohorts) ? season.cohorts : []);
-                if (season.allCohorts === false && scope.length && !opts.isHost) {
-                    var norm = function (x) { return String(x || '').trim().toLowerCase().replace(/\s+/g, ' '); };
-                    var mine = (opts.myCohorts || []).map(norm).filter(Boolean);
-                    var sn2 = scope.map(norm);
-                    if (!mine.some(function (c) { return sn2.indexOf(c) >= 0; })) return '';
-                }
                 var end = season.endDate ? (Date.parse(season.endDate) + 86399999) : NaN;
                 var st0 = season.startDate ? Date.parse(season.startDate) : NaN;
                 var daysLeft = isFinite(end) ? Math.max(0, Math.ceil((end - now) / 86400000)) : null;
@@ -32108,25 +32116,23 @@
         // The legacy pflx_tasks / pflx_checkpoints / etc. keys were never
         // written by MC, which is why the Player Portal showed "No tasks
         // assigned" even when the host had created and assigned tasks.
+        // The viewer's cohorts, or undefined for a host, who sees the first live season.
+        function ppViewerCohorts() {
+            var s = window.activeSession || {};
+            var mh = (typeof pflxMhpmCohorts === 'function') ? pflxMhpmCohorts() : null;
+            if (mh) return mh;
+            if (/admin|host|instructor|teacher/i.test(String(s.role || ''))) return undefined;
+            return window.pflxPlayerCohortList(s);
+        }
         function ppGetSeason() {
             try {
-                if (typeof mcSeasons !== 'undefined' && Array.isArray(mcSeasons)) return pflxCurrentLiveSeason();
+                if (typeof mcSeasons !== 'undefined' && Array.isArray(mcSeasons)) return pflxCurrentLiveSeason(ppViewerCohorts());
                 // mcSeasons not loaded yet (very first render, before the boot
                 // pull lands) -- fall back to the localStorage cache, same
                 // live-window rule (flagged + inside start/end), not just
                 // "whichever one happens to be first."
                 var d = JSON.parse(localStorage.getItem('pflx_mc_seasons') || localStorage.getItem('pflx_seasons') || '[]');
-                var now = Date.now();
-                var found = (Array.isArray(d) ? d : []).find(function (s) {
-                    if (!s) return false;
-                    var flagged = (s.status === 'active') || s.active === true;
-                    if (!flagged) return false;
-                    var st = s.startDate ? Date.parse(s.startDate) : -Infinity;
-                    var en = s.endDate ? (Date.parse(s.endDate) + 86399999) : Infinity;
-                    if (isNaN(st)) st = -Infinity; if (isNaN(en)) en = Infinity;
-                    return now >= st && now <= en;
-                });
-                return found || null;
+                return pflxSeasonForCohorts((Array.isArray(d) ? d : []).filter(pflxSeasonIsLive), ppViewerCohorts());
             } catch(e) { return null; }
         }
         function ppGetCheckpoints() {
@@ -47897,17 +47903,24 @@ function ppRenderCheckpoints(el) {
         // ═══════════════════════════════════════════════════════════
         // LOOT BOX ENGINE
         // ═══════════════════════════════════════════════════════════
-        function pflxGetActiveSeason() {
+        // Pass the player to get THEIR season when cohorts run different ones.
+        // A season still marked active after its end date only counts when
+        // nothing live fits.
+        function pflxGetActiveSeason(player) {
             if (typeof mcSeasons === 'undefined' || !mcSeasons.length) return null;
-            var s = mcSeasons.find(function(x) { return x.status === 'active'; });
-            return s || mcSeasons[0];
+            var open = mcSeasons.filter(function(x) { return x && x.status === 'active'; });
+            if (player) {
+                var mine = window.pflxPlayerCohortList(player);
+                var s = pflxSeasonForCohorts(open.filter(pflxSeasonIsLive), mine) || pflxSeasonForCohorts(open, mine);
+                if (s) return s;
+            }
+            return open[0] || mcSeasons[0];
         }
         function pflxSeasonAppliesToPlayer(season, player) {
             if (!season) return false;
             if (season.allCohorts !== false) return true;
             if (!player) return false;
-            var pc = player.cohort || player.cohortId;
-            return (season.cohorts || []).indexOf(pc) >= 0;
+            return pflxSeasonCohortNames(season).some(function (c) { return window.pflxPlayerInCohort(player, c); });
         }
         function pflxLootResetWindowMs(reset) {
             if (reset === 'weekly') return 7 * 24 * 3600 * 1000;
@@ -48121,11 +48134,11 @@ function ppRenderCheckpoints(el) {
         function pflxFirePrizePackTrigger(triggerKey, targetType, targetId, playerId) {
             try {
                 if (!playerId || !window.PflxDataBus) return;
-                var season = (typeof pflxGetActiveSeason === 'function') ? pflxGetActiveSeason() : null;
-                if (!season || !season.prizePack || !season.prizePack.enabled) return;
-                if ((season.prizePack.triggers || []).indexOf(triggerKey) < 0) return;
                 var player = (typeof pflxLookupPlayer === 'function') ? pflxLookupPlayer(playerId) : null;
                 if (!player) return;
+                var season = (typeof pflxGetActiveSeason === 'function') ? pflxGetActiveSeason(player) : null;
+                if (!season || !season.prizePack || !season.prizePack.enabled) return;
+                if ((season.prizePack.triggers || []).indexOf(triggerKey) < 0) return;
                 if (typeof pflxSeasonAppliesToPlayer === 'function' && !pflxSeasonAppliesToPlayer(season, player)) return;
                 var rewards = pflxRollPrizePack(season);
                 if (!rewards.length) return;
@@ -48138,7 +48151,7 @@ function ppRenderCheckpoints(el) {
         function pflxClaimDailyLootBox() {
             var player = mcGetCurrentPlayer ? mcGetCurrentPlayer() : null;
             if (!player) { alert('No active player.'); return; }
-            var season = pflxGetActiveSeason();
+            var season = pflxGetActiveSeason(player);
             if (!pflxSeasonAppliesToPlayer(season, player)) { alert('No active season for your cohort.'); return; }
             if (!pflxLootAvailable(player, season)) { alert('Loot box already claimed. Check back later!'); return; }
             var rewards = pflxRollLootBox(season, player);
@@ -48175,9 +48188,9 @@ function ppRenderCheckpoints(el) {
         }
         function mcGetCurrentPlayer() {
             // Preferred: explicit current user lookup
-            if (typeof activeSession !== 'undefined' && activeSession && activeSession.playerId) {
-                return (mcPlayers || []).find(function(p) { return p.id === activeSession.playerId; });
-            }
+            // (sessions carry `id`; without it every claim went to the first player)
+            var mine = (typeof activeSession !== 'undefined' && activeSession) ? (activeSession.playerId || activeSession.id) : '';
+            if (mine) return (mcPlayers || []).find(function(p) { return p && p.id === mine; }) || null;
             // Fallback: first player (demo context)
             return (mcPlayers || [])[0] || null;
         }
@@ -48186,7 +48199,7 @@ function ppRenderCheckpoints(el) {
             var cd = document.getElementById('mc-loot-countdown');
             if (!body) return;
             var player = mcGetCurrentPlayer();
-            var season = pflxGetActiveSeason();
+            var season = pflxGetActiveSeason(player);
             if (!season || !season.lootBox || !(season.lootBox.pool || []).length) {
                 body.innerHTML = '<div style="padding:10px;font-size:12px;color:rgba(255,255,255,0.35);">No active season loot box configured.</div>';
                 if (cd) cd.textContent = '';
@@ -49903,7 +49916,7 @@ function ppRenderCheckpoints(el) {
             if (!host) return;
             var notes = [];
             var player = mcGetCurrentPlayer();
-            var season = pflxGetActiveSeason();
+            var season = pflxGetActiveSeason(player);
             if (season && pflxSeasonAppliesToPlayer(season, player) && pflxLootAvailable(player, season)) {
                 notes.push({
                     icon: '🎁', tone: 'gold',

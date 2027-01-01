@@ -10,20 +10,27 @@
 ## Letters, weeks and dates
 
 - One letter is one week. Two letters make one two-week checkpoint. A season is ten weeks.
-- The template holds no dates. Week 1 starts on the date a host picks. 25 January 2027 is only an example for Season 1.
+- The template holds no dates. Week 1 starts on a shared season start: the start of any season that is set to open. A host can set a new one when no other cohort is mid-season.
 - Checkpoint keys are `s1-c1` to `s1-c5` and `s2-c1` to `s2-c5`. Season and Helm numbers can be built from them. Helm must not show them as ASBGV item numbers.
 - `Eta`, `Mu`, `Upsilon` and `Phi` are not used, and `Xi` comes after `Chi`, as in the plan.
 - Each week has one turn-in and Omega has two: 21 in all. They are proposals from the draft official guide and wait for Ennis's review. Work from ASBGV items 10 to 13 becomes short retests inside Developer's Workshop 2, with no turn-ins of their own.
 
+## Two cohorts at once
+
+- A new cohort can run Season 1 while another runs Season 2. It starts at Alpha, on the same day the other cohort's ten weeks begin. A start partway through another cohort's ten weeks is refused.
+- A cohort cannot be in two seasons at once. A player who belongs to two cohorts could be, and then sees the season listed first.
+- The season banner, Season Portal, loot box, prize packs and home notices use the viewer's own season. Their own cohort's season wins over one open to every cohort. Hosts see every open season.
+- The loot box uses the signed-in player's record. It used `activeSession.playerId`, which sessions did not carry, so it fell back to the first player in the list.
+
 ## Starting a season creates copies
 
-Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later. New ids come from the season and its start date, so the same start cannot be made twice. Only content is copied: no submissions, completions, rewards, owners or dates.
+Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later. New ids come from the season, start date and cohort, so the same start cannot be made twice for one cohort. Each turn-in's name begins with its letter, such as `Zeta: ...`, because modules send players to "the Zeta task". Only content is copied: no submissions, completions, rewards, owners or dates.
 
 Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move their tasks, and attach their rewards (Beta Tester on Zeta, BrandBuilder and Portfolio Developer on Omega) to different work.
 
 ## Before go-live
 
-1. Turn off the 25 January automatic opening on `season-2027-vision` and its five checkpoints. Three projects have openings of their own (Alter Ego 25 January, BrandBuilder 8 February, SparkLab 22 February), so ask about those too. Otherwise two seasons open together, and `pflxCurrentLiveSeason` uses whichever is listed first.
+1. Turn off the 25 January automatic opening on `season-2027-vision` and its five checkpoints. Three projects have openings of their own (Alter Ego 25 January, BrandBuilder 8 February, SparkLab 22 February), so ask about those too. Otherwise the same cohort has two seasons open together.
 2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today.
 3. Update or remove **Scaffold 10-Week Program**. `pflxScaffoldProgram` deletes an inactive checkpoint that has no tasks, projects or jobs in its own lists when its name contains a retired letter. The match is on any part of the name, so `eta` also matches Beta and Zeta. Every new checkpoint must also list its tasks in `taskIds`.
 4. Choose a start date in the future. Scheduled openings that are already due fire at once, and an open checkpoint past its end date applies late fines.
@@ -47,7 +54,7 @@ X-Live finds checkpoints by the Greek word in the name (`cpKeyFromName`), and th
 - Gamma, Delta and Zeta match, but show the older content (BrandBuilder Phase 1, SparkLab, and Prototype Workshop).
 - A name with two letters matches only one of them.
 
-X-Live should find the checkpoint by season and template key, and read its content from this template. It only reads Mission Control, so no record is at risk. It had no saved checkpoint setups on 1 January 2027.
+X-Live should find the checkpoint by the viewer's cohort, season and template key, and read its content from this template. It only reads Mission Control, so no record is at risk. It had no saved checkpoint setups on 1 January 2027.
 
 ## What Helm needs to provide
 
