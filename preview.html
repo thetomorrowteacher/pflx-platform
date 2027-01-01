@@ -12459,6 +12459,9 @@
                                 <button id="portfolio-edit-toggle" onclick="portfolioToggleEdit()" style="background:rgba(0,240,255,0.08); border:1px solid rgba(0,240,255,0.25); color:var(--cyan); padding:9px 18px; border-radius:10px; font-weight:700; font-size:12px; cursor:pointer; font-family:'Share Tech Mono',monospace; letter-spacing:0.06em; transition:all .2s;">
                                     EDIT PORTFOLIO
                                 </button>
+                                <button id="portfolio-look-btn" onclick="portfolioChooseLook()" title="Pick how your public page looks" style="background:rgba(139,92,246,0.08); border:1px solid rgba(139,92,246,0.35); color:#a78bfa; padding:9px 18px; border-radius:10px; font-weight:700; font-size:12px; cursor:pointer; font-family:'Share Tech Mono',monospace; letter-spacing:0.06em; transition:all .2s;">
+                                    PAGE LOOK
+                                </button>
                                 <button onclick="portfolioPreview()" title="See how visitors will view your portfolio" style="background:rgba(245,200,66,0.08); border:1px solid rgba(245,200,66,0.3); color:#f5c842; padding:9px 18px; border-radius:10px; font-weight:700; font-size:12px; cursor:pointer; font-family:'Share Tech Mono',monospace; letter-spacing:0.06em; transition:all .2s;">
                                     &#x1F441; PREVIEW
                                 </button>
@@ -16908,7 +16911,60 @@
                     document.body.appendChild(wrap);
                 }
 
-                function renderPublic(data) {
+                // Student-chosen page looks (public/portfolio-looks). They live in a shadow root, so
+                // platform styles and look styles stay apart. Any failure shows the classic page.
+                var lookUndo = null, lookRun = 0;
+                function clearLook(container) {
+                    lookRun++;
+                    if (lookUndo) { try { lookUndo(); } catch (e) {} lookUndo = null; }
+                    if (container) container.style.cssText = '';
+                }
+                function loadLookFiles() {
+                    if (window.PFLXLooks) return Promise.resolve();
+                    return new Promise(function (ok, no) {
+                        var f = document.createElement('link'); f.rel = 'stylesheet';
+                        f.href = 'https://fonts.googleapis.com/css2?family=Audiowide&family=Exo+2:wght@400;500;600;700&display=swap';
+                        // Covers are drawn with these fonts, so give them a moment; never wait on them for long.
+                        var fonts = new Promise(function (r) {
+                            f.onload = function () { Promise.all([document.fonts.load('40px Audiowide'), document.fonts.load('600 16px "Exo 2"')]).then(r, r); };
+                            f.onerror = r; setTimeout(r, 2000);
+                        });
+                        document.head.appendChild(f);
+                        var s = document.createElement('script'); s.src = '/public/portfolio-looks/looks.js';
+                        s.onload = function () { fonts.then(ok); }; s.onerror = no;
+                        document.head.appendChild(s);
+                    });
+                }
+                function renderLook(container, data) {
+                    var run = lookRun, stop = setTimeout(classic, 10000);
+                    function classic() { if (run === lookRun) { clearTimeout(stop); renderPublic(data, true); } }
+                    loadLookFiles().then(function () {
+                        if (run !== lookRun) return;
+                        if (window.PFLXLooks.names.indexOf(data.look) < 0) return classic();
+                        var host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }), box = document.createElement('div');
+                        var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/public/portfolio-looks/looks.css';
+                        css.onerror = classic;
+                        css.onload = function () {
+                            if (run !== lookRun) return;
+                            clearTimeout(stop);
+                            try {
+                                var top = document.getElementById('pflx-exit-preview-wrap') ? '64px' : '0px';
+                                box.style.setProperty('--bar', top);
+                                container.style.cssText = 'padding:' + top + ' 0 0;';
+                                lookUndo = window.PFLXLooks.mount(box, data, { look: data.look, studio: data.lookStudio, media: function (p) {
+                                    var url = String(p.embedUrl || '').trim();
+                                    if (p.mediaType === 'none' || p.mediaType === 'image' || (url ? !/^https?:/i.test(url) : !p.embedHtml)) return '';
+                                    return renderPublicMedia(p);
+                                } });
+                                document.title = ((data._user || {}).brand || brand) + ' — PFLX Portfolio';
+                            } catch (e) { console.error('[PFLX Public] look failed', e); classic(); }
+                        };
+                        root.append(css, box);
+                        container.replaceChildren(host);
+                    }).catch(classic);
+                }
+
+                function renderPublic(data, classicOnly) {
                     var container = document.getElementById('pflx-public-portfolio');
                     if (!container) {
                         container = document.createElement('div');
@@ -16917,11 +16973,14 @@
                     }
 
                     injectExitPreviewButton();
+                    clearLook(container);
 
                     if (!data) {
                         container.innerHTML = '<div class="pflx-pp-container" style="text-align:center;padding:80px 20px;"><div style="font-size:48px;margin-bottom:16px;">&#x1F4E6;</div><h1 style="font-size:22px;color:#f0f0ff;margin-bottom:10px;">Portfolio not found</h1><p style="color:rgba(255,255,255,0.5);font-size:13px;">The portfolio for <strong>' + escapeHtmlPP(brand) + '</strong> has not been published yet, or this link is missing its data payload.</p><p style="margin-top:28px;"><a href="/" style="color:#00f0ff;font-size:12px;text-decoration:none;letter-spacing:0.08em;">&#x2190; RETURN TO PFLX PLATFORM</a></p><div class="pflx-pp-footer">POWERED BY PROTOTYPE FLX</div></div>';
                         return;
                     }
+
+                    if (data.look && !classicOnly) { renderLook(container, data); return; }
 
                     var user = data._user || { brand: brand, cohort: '', xc: 0, totalXcoin: 0, badgeCounts: {}, image: '' };
                     var bc = user.badgeCounts || {};
@@ -17032,6 +17091,7 @@
                 function renderLoading() {
                     var host = document.getElementById('pflx-public-portfolio');
                     if (!host) return;
+                    clearLook(host);
                     host.innerHTML = '<div class="pflx-pp-container" style="text-align:center;padding:80px 24px;">' +
                         '<div style="width:38px;height:38px;border-radius:50%;border:2px solid rgba(0,240,255,0.18);border-top-color:#00f0ff;animation:pflxppspin 0.9s linear infinite;margin:0 auto 16px;"></div>' +
                         '<div style="color:#00f0ff;font-size:12px;letter-spacing:3px;text-transform:uppercase;">Loading portfolio</div>' +
@@ -67231,7 +67291,7 @@ RESPONSE RULES:
         function portfolioLoadData() {
             const id = activeSession ? activeSession.brand || activeSession.name : 'guest';
             const raw = localStorage.getItem('pflx_portfolio_' + id);
-            const defaults = { bio: '', privateBio: '', tagline: '', banner: '', hideRealName: true, projects: [], published: false, publishId: '' };
+            const defaults = { bio: '', privateBio: '', tagline: '', banner: '', hideRealName: true, look: '', lookStudio: '', projects: [], published: false, publishId: '' };
             try {
                 const d = raw ? { ...defaults, ...JSON.parse(raw) } : { ...defaults };
                 // If the banner was too big for localStorage, restore it from the
@@ -70174,6 +70234,8 @@ RESPONSE RULES:
                 tagline: data.tagline || '',
                 banner: data.banner || '',
                 hideRealName: hideReal,
+                look: data.look || '', // '' = the classic page
+                lookStudio: data.look ? portfolioLookStudio(data, user) : '',
                 projects: data.projects || [],
                 _user: {
                     brand: user.brand || user.name || 'Player',
@@ -70188,6 +70250,86 @@ RESPONSE RULES:
                     level: user.level || 1
                 }
             };
+        }
+
+        // ── Page look: how the public page is drawn ───────────────────
+        // Saved with the portfolio; PREVIEW and PUBLISH carry it in the snapshot.
+        // The looks themselves are in public/portfolio-looks/.
+        const PORTFOLIO_LOOKS = [['', 'Classic'], ['gallery', '3D Gallery'], ['journal', 'Flipbook'], ['ribbon', 'Ribbon'], ['orbit', 'Orbit']];
+        const PORTFOLIO_LOOK_STUDIOS = [['gentech', 'Gentech', '#2fd0e6'], ['mindforge', 'MindForge', '#c3cedb'], ['emagination', 'eMagination', '#7fb0ff'], ['innov8', 'Innov8', '#c995ff']];
+        function portfolioLookStudio(data, user) {
+            const known = id => PORTFOLIO_LOOK_STUDIOS.some(s => s[0] === id);
+            const own = String(user.studioId || '').replace('studio-', '');
+            return known(data.lookStudio) ? data.lookStudio : known(own) ? own : 'gentech';
+        }
+        function portfolioChooseLook() {
+            if (!activeSession || document.getElementById('pf-look-pop')) return;
+            const saved = portfolioLoadData(), back = document.activeElement;
+            let look = saved.look || '', studio = portfolioLookStudio(saved, portfolioGetUserData());
+            const pop = document.createElement('div');
+            pop.id = 'pf-look-pop';
+            pop.innerHTML = `
+                <style>
+                    #pf-look-pop{position:fixed;inset:0;background:rgba(0,0,0,0.78);display:flex;align-items:center;justify-content:center;z-index:10000;backdrop-filter:blur(6px)}
+                    #pf-look-pop .pfl-box{background:#12121c;border:1px solid rgba(0,240,255,0.25);border-radius:20px;padding:28px;width:92%;max-width:760px;max-height:92vh;overflow-y:auto;box-sizing:border-box;box-shadow:0 20px 60px rgba(0,0,0,0.5);color:#e0e6ff;font-family:'Jura',sans-serif}
+                    #pf-look-pop h3{margin:0 0 6px;color:#fff;font-size:19px;font-family:'Orbitron',sans-serif;letter-spacing:0.04em}
+                    #pf-look-pop p{margin:0;font-size:13px;color:rgba(255,255,255,0.65)}
+                    #pf-look-pop fieldset{border:0;margin:18px 0 0;padding:0;min-width:0}
+                    #pf-look-pop legend{padding:0;margin-bottom:10px;font-size:12px;color:#a78bfa;font-family:'Share Tech Mono',monospace;letter-spacing:0.08em}
+                    #pf-look-pop .pfl-looks{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}
+                    #pf-look-pop .pfl-studios{display:flex;flex-wrap:wrap;gap:10px}
+                    #pf-look-pop label{position:relative;cursor:pointer;border:2px solid rgba(255,255,255,0.12);border-radius:12px;font-size:14px;font-weight:700}
+                    #pf-look-pop .pfl-looks label{overflow:hidden;text-align:center}
+                    #pf-look-pop .pfl-looks span{display:block;padding:9px 6px}
+                    #pf-look-pop .pfl-looks img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}
+                    #pf-look-pop .pfl-studios label{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 14px;box-sizing:border-box}
+                    #pf-look-pop .pfl-studios i{width:18px;height:18px;border-radius:50%}
+                    #pf-look-pop input{position:absolute;opacity:0;width:1px;height:1px}
+                    #pf-look-pop label:has(:checked){border-color:#00f0ff;background:rgba(0,240,255,0.08)}
+                    #pf-look-pop label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+                    #pf-look-pop fieldset:disabled{opacity:0.4}
+                    #pf-look-pop .pfl-go{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+                    #pf-look-pop button{min-height:44px;padding:9px 18px;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;font-family:'Share Tech Mono',monospace;letter-spacing:0.06em}
+                </style>
+                <div class="pfl-box" role="dialog" aria-modal="true" aria-labelledby="pfl-title">
+                    <h3 id="pfl-title">Page look</h3>
+                    <p>Pick how your public page looks. Your projects stay the same.</p>
+                    <fieldset><legend>LOOK</legend><div class="pfl-looks">${PORTFOLIO_LOOKS.map(l => `<label><input type="radio" name="pfl-look" value="${l[0]}"><img alt=""><span>${l[1]}</span></label>`).join('')}</div></fieldset>
+                    <fieldset class="pfl-colors"><legend>STUDIO COLORS</legend><div class="pfl-studios">${PORTFOLIO_LOOK_STUDIOS.map(s => `<label><input type="radio" name="pfl-studio" value="${s[0]}"><i style="background:${s[2]}"></i>${s[1]}</label>`).join('')}</div></fieldset>
+                    <div class="pfl-go">
+                        <button type="button" data-do="save" style="background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.35);color:#22c55e;">SAVE LOOK</button>
+                        <button type="button" data-do="preview" style="background:rgba(245,200,66,0.08);border:1px solid rgba(245,200,66,0.3);color:#f5c842;">SAVE &amp; PREVIEW</button>
+                        <button type="button" data-do="close" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.7);">CANCEL</button>
+                    </div>
+                    <p style="margin-top:14px;">Visitors see your new look after you press PUBLISH.</p>
+                </div>`;
+            const draw = () => {
+                pop.querySelectorAll('[name=pfl-look]').forEach(i => {
+                    i.checked = i.value === look;
+                    i.nextElementSibling.src = '/public/portfolio-looks/thumbs/' + (i.value ? i.value + '-' + studio : 'classic') + '.webp';
+                });
+                pop.querySelectorAll('[name=pfl-studio]').forEach(i => { i.checked = i.value === studio; });
+                pop.querySelector('.pfl-colors').disabled = !look;
+            };
+            const close = () => { document.removeEventListener('keydown', keys, true); pop.remove(); if (back && back.focus) back.focus(); };
+            const keys = e => {
+                if (e.key === 'Escape') { e.stopPropagation(); close(); }
+                if (e.key !== 'Tab') return;
+                const all = [...pop.querySelectorAll('input:checked:enabled,button')].filter(x => !x.closest(':disabled')), first = all[0], last = all[all.length - 1];
+                if (e.shiftKey ? document.activeElement === first : document.activeElement === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+            };
+            pop.addEventListener('change', e => { if (e.target.name === 'pfl-look') look = e.target.value; else studio = e.target.value; draw(); });
+            pop.addEventListener('click', e => {
+                const b = e.target.closest('[data-do]'), act = e.target === pop ? 'close' : b && b.dataset.do;
+                if (!act) return;
+                if (act !== 'close') { const d = portfolioLoadData(); d.look = look; d.lookStudio = studio; portfolioSaveData(d); }
+                close();
+                if (act === 'preview') portfolioPreview();
+            });
+            document.addEventListener('keydown', keys, true);
+            draw();
+            document.body.appendChild(pop);
+            pop.querySelector('[name=pfl-look]:checked').focus();
         }
 
         // ── Encode snapshot to URL-safe base64 ────────────────────────
