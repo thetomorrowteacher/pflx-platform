@@ -1,7 +1,8 @@
 // PFLX portfolio looks. PFLXLooks.mount(el, snapshot, { look, studio, media }) draws
 // a published portfolio and returns a function that removes it. preview.html mounts it in a shadow
 // root, so these styles and the platform's never touch each other. media(project) returns the
-// embed for the project window, or ''. No library: CSS 3D, so a student's cover
+// embed for the project window, or ''. story is PFLXStory (story.js) when the portfolio has project
+// stories: those projects open as slides instead of the window. No library: CSS 3D, so a student's cover
 // image works from any site (WebGL would refuse images from other sites).
 window.PFLXLooks = (() => {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -75,19 +76,35 @@ window.PFLXLooks = (() => {
   const btn = (cls, label, ic) => `<button type="button" class="round ${cls}" aria-label="${label}">${icon(ic)}</button>`;
   function pauser(b, w) { const set = () => { b.innerHTML = icon(w.auto ? 'pause' : 'play'); b.setAttribute('aria-label', w.auto ? 'Pause movement' : 'Play movement'); }; b.onclick = () => { w.auto = !w.auto; set(); w.wake(); }; set(); }
 
-  function openProject(v, i) {
+  function openProject(v, i, at) {
+    if (v.parts[i].length && v.story.open(v.projects[i], { look: v.look, colors: v.c, cover: v.covers[i], into: v.dialog.parentNode, at })) return;
     const p = v.projects[i], d = v.dialog, media = v.media?.(p), link = /^https?:/i.test(p.url || '') ? p.url : '';
     d.innerHTML = `<button type="button" class="shut" aria-label="Close">×</button>${media ? `<div class="media">${media}</div>` : `<img src="${esc(v.covers[i])}" alt="">`}<div class="info"><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p>
       <ul class="tags">${tagsOf(p).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${link ? `<a class="go" href="${esc(link)}" target="_blank" rel="noopener">${esc(p.linkLabel || 'View project')}</a>` : ''}</div>`;
     d.querySelector('.shut').onclick = () => d.close();
     d.showModal();
   }
+  const meter = (v, i) => v.parts[i].length ? `<em class="meter" aria-hidden="true">${v.story.SECTIONS.map(s => `<b${v.parts[i].some(x => x[0] === s[0]) ? ' class="on"' : ''}></b>`).join('')}</em>` : ''; // eight marks, one for each part of the story
+  const partLinks = (v, i) => `<ol class="parts">${v.parts[i].slice(1).map(([id, label]) => `<li><button type="button" data-open="${i}" data-at="${id}">${label}</button></li>`).join('')}</ol>`;
+  // Who the student is: character and brand colors, from their About Me slides.
+  function persona(v) {
+    if (!v.me.length) return ''; const a = v.data.about, ch = a.character || {}, b = a.brand || {}, img = okUrl(ch.img), col = (b.colors || []).filter(h => /^#[0-9a-f]{6}$/i.test(h));
+    return `<section class="persona"><div class="wrap">${img ? `<img src="${esc(img)}" alt="${esc(ch.name || 'Character')}" loading="lazy">` : ''}<div><h2>${esc(ch.name || b.name || 'Who I am')}</h2><p>${esc(ch.story || b.vision || b.slogan)}</p><button type="button" class="go" data-me>${v.me.length > 1 ? 'Meet my character and brand' : v.me[0][0] === 'brand' ? 'See my brand board' : 'Meet my character'}</button></div></div>${col.length ? `<div class="paint" aria-hidden="true">${col.map(h => `<i style="background:${h}"></i>`).join('')}</div>` : ''}</section>`;
+  }
+  // A project with a story gets a full row: cover, parts you can jump to, and its timelapse as a film strip.
+  function cases(v) {
+    const L = v.projects.map((p, i) => i).filter(i => v.parts[i].length > 1);
+    return L.length ? `<section class="cases"><div class="wrap">${L.map(i => { const p = v.projects[i], f = v.story.frames(p), pick = f.length > 6 ? [0, 1, 2, 3, 4, 5].map(k => f[Math.round(k * (f.length - 1) / 5)]) : f;
+      return `<article><button type="button" class="big" data-open="${i}" aria-label="Open the story of ${esc(p.title)}"><img src="${esc(v.covers[i])}" alt="" loading="lazy"></button><div><h2>${esc(p.title)}</h2><p>${esc((p.story || {}).purpose || p.description)}</p>${partLinks(v, i)}<button type="button" class="go" data-open="${i}">Open the story</button></div>
+        ${pick.length > 2 ? `<button type="button" class="strip" data-open="${i}" data-at="log" aria-label="Play the timelapse of ${esc(p.title)}">${pick.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</button>` : ''}</article>`; }).join('')}</div></section>` : '';
+  }
   // Everything as plain page content, under the moving part.
   function below(v) {
-    const u = v.user;
+    const u = v.user, rest = v.projects.map((p, i) => i).filter(i => v.parts[i].length < 2);
     return `<section class="about" id="pf-about">${v.banner ? `<img class="banner wrap" src="${esc(v.banner)}" alt="">` : ''}<div class="wrap"><h2>${esc(v.data.tagline || 'About ' + v.brand)}</h2><div><p>${esc(v.data.bio)}</p>
       <p class="facts">${v.real ? `<span>${esc(v.real)}</span>` : ''}${u.cohort ? `<span>${esc(u.cohort)}</span>` : ''}<span><b>${num(u.totalXcoin || u.xc)}</b> X-Coin</span><span><b>${v.badgeTotal}</b> badges</span></p></div></div></section>
-      <section class="work"><div class="wrap"><h2>All projects</h2><div class="grid">${v.projects.map((p, i) => `<button type="button" class="card" data-open="${i}"><img src="${esc(v.covers[i])}" alt="" loading="lazy"><b>${esc(p.title)}</b><span>${esc(tagsOf(p).join(', '))}</span></button>`).join('')}</div></div></section>
+      ${cases(v)}${rest.length ? `<section class="work"><div class="wrap"><h2>${rest.length < v.projects.length ? 'More projects' : 'All projects'}</h2><div class="grid">${rest.map(i => `<button type="button" class="card" data-open="${i}"><img src="${esc(v.covers[i])}" alt="" loading="lazy"><b>${esc(v.projects[i].title)}</b><span>${esc(tagsOf(v.projects[i]).join(', '))}</span></button>`).join('')}</div></div></section>` : ''}
+      ${persona(v)}
       ${v.badgeTotal ? `<section class="badges" id="pf-badges"><div class="wrap"><h2>Badges</h2><dl>${BADGES.filter(b => v.badges[b[0]]).map(b => `<div><dd>${num(v.badges[b[0]])}</dd><dt>${b[1]}</dt></div>`).join('')}</dl></div></section>` : ''}
       <footer><div class="wrap"><b>${esc(v.brand)}</b><a href="/">Made with Prototype FLX</a></div></footer>`;
   }
@@ -95,7 +112,7 @@ window.PFLXLooks = (() => {
   // 1. Gallery: a ring of curved screens. Step inside and it becomes the wall around you. ------
   function gallery(v) {
     const c = v.c, S = 6, el = v.root;
-    const slots = v.projects.map((p, i) => ({ img: v.covers[i], title: p.title, sub: tagsOf(p).join(', '), act: 'Open project', run: () => openProject(v, i) }));
+    const slots = v.projects.map((p, i) => ({ img: v.covers[i], title: p.title, sub: tagsOf(p).join(', '), act: v.parts[i].length ? 'Open the story' : 'Open project', meter: meter(v, i), run: () => openProject(v, i) }));
     const jump = id => () => el.querySelector(id)?.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' });
     slots.push({ img: drawn(v.brand, 'About me', c, 2), title: 'About me', sub: v.data.tagline || '', act: 'Read more', run: jump('#pf-about') });
     if (v.badgeTotal) slots.push({ img: drawn(v.badgeTotal + ' badges', num(v.user.totalXcoin || v.user.xc) + ' X-Coin earned', c, 5), title: 'Badges', sub: v.badgeTotal + ' earned so far', act: 'See badges', run: jump('#pf-badges') });
@@ -103,7 +120,7 @@ window.PFLXLooks = (() => {
     el.innerHTML = `<div class="stage" tabindex="0" aria-label="3D gallery. Use the left and right arrow keys to look around."><div class="cyl"></div>
       <svg class="visitor" viewBox="0 0 120 300" aria-hidden="true"><g stroke="#050b0e" stroke-linecap="round" stroke-linejoin="round" fill="none"><path stroke-width="17" d="M52 172L48 232 46 284M70 172L77 230 84 284"/><path stroke-width="13" d="M38 82C26 106 24 130 30 158M82 82C95 104 98 128 92 156"/><path stroke-width="10" d="M44 290H36M86 290H95"/></g><path d="M36 76Q60 62 84 76Q92 124 84 184H38Q29 124 36 76Z"/><path d="M52 50H68V76H52z"/><path d="M60 8C78 8 86 20 84 36S74 62 60 62 38 52 36 36 42 8 60 8Z"/><path d="M42 84Q60 74 78 84L82 142Q60 152 38 142Z" fill="var(--pop)"/><path d="M45 112H75V134H45z" fill="#050b0e" opacity=".3"/></svg>
       <div class="intro"><h1>${esc(v.brand)}</h1><p>${esc(v.data.tagline)}</p><button type="button" class="go enter">Step inside</button></div>
-      <div class="caption" hidden>${btn('prev', 'Previous screen', 'prev')}<div aria-live="polite"><h2></h2><p></p><button type="button" class="go open"></button></div>${btn('next', 'Next screen', 'next')}<button type="button" class="leave">Step outside</button></div>
+      <div class="caption" hidden>${btn('prev', 'Previous screen', 'prev')}<div aria-live="polite"><h2></h2><p></p><span class="at"></span><button type="button" class="go open"></button></div>${btn('next', 'Next screen', 'next')}<button type="button" class="leave">Step outside</button></div>
       ${btn('hold', '', 'pause')}</div>${below(v)}`;
     const stage = el.querySelector('.stage'), cyl = el.querySelector('.cyl'), cap = el.querySelector('.caption'), intro = el.querySelector('.intro'), vis = el.querySelector('.visitor'), hold = el.querySelector('.hold');
     let W, H, R, P, zOut, yOut, groups = [], rot = 0, goal = 0, t = 0, inside = false, shown = -1, held = false;
@@ -133,7 +150,7 @@ window.PFLXLooks = (() => {
         g.style.visibility = zz > P * .93 || (front && e > .42) ? 'hidden' : 'visible'; g.style.setProperty('--o', front ? clamp(1 - e * 2.6, 0, 1) : 1); });
       vis.style.cssText = `height:${H * .74}px;opacity:${clamp(e * 3 - 2, 0, 1)};transform:translateY(${(1 - e) * 60}px)`;
       const i = ((Math.round(rot) % n) + n) % n;
-      if (inside && i !== shown && slots[i]) { shown = i; cap.querySelector('h2').textContent = slots[i].title; cap.querySelector('p').textContent = slots[i].sub; cap.querySelector('.open').textContent = slots[i].act; }
+      if (inside && i !== shown && slots[i]) { shown = i; cap.querySelector('h2').textContent = slots[i].title; cap.querySelector('p').textContent = slots[i].sub; cap.querySelector('.at').innerHTML = slots[i].meter || ''; cap.querySelector('.open').textContent = slots[i].act; }
     }
     const L = loop(dt => {
       const tt = inside ? 1 : 0; let busy = false;
@@ -169,10 +186,10 @@ window.PFLXLooks = (() => {
       <div class="turns">${btn('prev', 'Previous page', 'prev')}<span aria-live="polite"></span>${btn('next', 'Next page', 'next')}</div></div>`;
     const stage = el.querySelector('.stage'), book = el.querySelector('.book'), say = el.querySelector('.turns span');
     const art = i => `<div class="art"><img src="${esc(v.covers[i])}" alt="" draggable="false"></div>`;
-    const words = i => { const p = v.projects[i]; return `<h2>${esc(p.title)}</h2><p>${esc(p.description)}</p><ul class="tags">${tagsOf(p).map(t => `<li>${esc(t)}</li>`).join('')}</ul><button type="button" class="go" data-open="${i}">Open project</button>`; };
+    const words = i => { const p = v.projects[i]; return `<h2>${esc(p.title)}</h2><p>${esc(p.description)}</p><ul class="tags">${tagsOf(p).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${v.parts[i].length > 1 ? partLinks(v, i) : ''}<button type="button" class="go" data-open="${i}">${v.parts[i].length ? 'Read the full story' : 'Open project'}</button>`; };
     const who = v.pic ? `<img src="${esc(v.pic)}" alt="">` : `<b class="letter">${esc(v.brand[0])}</b>`;
     const cover = `<div class="front"><h1>${esc(v.brand)}</h1><div class="arch">${who}</div><p>Project journal</p></div>`;
-    const about = `<div class="text me">${v.banner ? `<img class="banner" src="${esc(v.banner)}" alt="">` : ''}<h2>${esc(v.data.tagline || 'Hello')}</h2><p>${esc(v.data.bio)}</p>${v.real ? `<p><b>${esc(v.real)}</b></p>` : ''}</div>`;
+    const about = `<div class="text me">${v.banner ? `<img class="banner" src="${esc(v.banner)}" alt="">` : ''}<h2>${esc(v.data.tagline || 'Hello')}</h2><p>${esc(v.data.bio)}</p>${v.real ? `<p><b>${esc(v.real)}</b></p>` : ''}${v.me.length ? '<button type="button" class="go" data-me>Meet my character</button>' : ''}</div>`;
     const list = per => `<div class="text list"><h2>Inside</h2><ol>${v.projects.map((p, i) => `<li><button type="button" data-to="${per(i)}"><i style="background-image:${esc(cssUrl(v.covers[i]))}"></i><span>${esc(p.title)}</span></button></li>`).join('')}</ol></div>`;
     const wins = `<div class="text wins"><h2>Badges</h2><dl>${BADGES.filter(b => v.badges[b[0]]).map(b => `<div><dd>${num(v.badges[b[0]])}</dd><dt>${b[1]}</dt></div>`).join('') || '<p>First badge coming soon.</p>'}</dl></div>`;
     const end = `<div class="text end"><h2>Thanks for reading</h2><p>${num(v.user.totalXcoin || v.user.xc)} X-Coin earned and still building.</p><button type="button" class="go" data-to="0">Back to the cover</button></div>`;
@@ -270,7 +287,7 @@ window.PFLXLooks = (() => {
     const skills = Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 7);
     const pic = v.pic;
     el.innerHTML = `<div class="stage" tabindex="0" aria-label="Projects circling ${esc(v.brand)}. Use the left and right arrow keys to spin."><div class="name"><h1>${esc(v.brand)}</h1><p>${esc(v.data.tagline)}</p></div><div class="sky"><div class="me">${pic ? `<img src="${esc(pic)}" alt="Portrait of ${esc(v.brand)}" draggable="false">` : `<b>${esc(v.brand[0])}</b>`}</div>
-      ${v.projects.map((p, i) => `<button type="button" class="sat" data-i="${i}"><img src="${esc(v.covers[i])}" alt="" draggable="false"><span>${esc(p.title)}</span></button>`).join('')}</div>
+      ${v.projects.map((p, i) => `<button type="button" class="sat" data-i="${i}"><img src="${esc(v.covers[i])}" alt="" draggable="false"><span>${esc(p.title)}</span>${meter(v, i)}</button>`).join('')}</div>
       <div class="skills"><p id="pf-sk">Show my work in</p><div role="group" aria-labelledby="pf-sk">${skills.map(t => `<button type="button" aria-pressed="false">${esc(t)}</button>`).join('')}${btn('hold', '', 'pause')}</div></div></div>${below(v)}`;
     const stage = el.querySelector('.stage'), sats = [...el.querySelectorAll('.sat')], chips = [...el.querySelectorAll('.skills button[aria-pressed]')], hold = el.querySelector('.hold');
     const st = sats.map((e, i) => ({ e, a: i / m * 2 * Math.PI, g: 0, d: 1, dg: 1 })); let spin = .9, vel = 0, held = false, pick = null, rx, ry, moved = false;
@@ -302,15 +319,15 @@ window.PFLXLooks = (() => {
   }
 
   const LOOKS = { gallery, journal, ribbon, orbit };
-  function mount(host, data, { look = 'gallery', studio = 'gentech', media } = {}, bad = new Set()) {
+  function mount(host, data, { look = 'gallery', studio = 'gentech', media, story } = {}, bad = new Set()) {
     const c = STUDIOS[studio] || STUDIOS.gentech, user = data._user || {}, badges = user.badgeCounts || {}, projects = (data.projects || []).length ? data.projects : [{ title: 'First project coming soon', description: 'Check back after the next checkpoint.', tags: '' }];
     const root = document.createElement('div'), dialog = document.createElement('dialog'); root.className = 'pf pf-' + look; dialog.className = 'pf-dialog';
     for (const k of ['deep', 'main', 'bright', 'pale', 'pop']) host.style.setProperty('--' + k, c[k]);
     root.style.setProperty('--n', Math.max(...String(user.brand || 'Player').split(/\s+/).map(x => x.length)));
     host.replaceChildren(root, dialog);
-    const v = { media, pic: okUrl(user.image), banner: okUrl(data.banner), real: data.hideRealName === false && user.realName !== user.brand ? user.realName || '' : '', root, dialog, data, user, c, projects, badges, brand: String(user.brand || 'Player').trim() || 'Player', badgeTotal: BADGES.reduce((n, b) => n + (+badges[b[0]] || 0), 0) };
+    const v = { media, look, story, parts: projects.map(p => story ? story.parts(p) : []), me: story ? story.aboutParts(data.about) : [], pic: okUrl(user.image), banner: okUrl(data.banner), real: data.hideRealName === false && user.realName !== user.brand ? user.realName || '' : '', root, dialog, data, user, c, projects, badges, brand: String(user.brand || 'Player').trim() || 'Player', badgeTotal: BADGES.reduce((n, b) => n + (+badges[b[0]] || 0), 0) };
     v.covers = projects.map((p, i) => bad.has(i) ? drawn(String(p.title || 'Untitled'), '', c, i) : coverOf(p, c, i)); v.urls = v.covers.map(cssUrl);
-    root.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openProject(v, +b.dataset.open); });
+    root.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openProject(v, +b.dataset.open, b.dataset.at); else if (e.target.closest('[data-me]')) story.openAbout(data.about, { look, colors: c, into: host }); });
     dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => dialog.replaceChildren()); // stops a playing video
     const undo = (LOOKS[look] || gallery)(v);
@@ -319,7 +336,7 @@ window.PFLXLooks = (() => {
     // a cover that will not load is swapped for a drawn card
     v.covers.forEach((u, i) => { if (bad.has(i) || u.startsWith('data:image/jpeg')) return; const t = new Image(); t.onerror = () => {
       if (gone) return; bad.add(i); clearTimeout(timer);
-      timer = setTimeout(() => { stop(); again = mount(host, data, { look, studio, media }, bad); }, 250); }; t.src = u; });
+      timer = setTimeout(() => { stop(); again = mount(host, data, { look, studio, media, story }, bad); }, 250); }; t.src = u; });
     return () => { if (again) return again(); stop(); host.replaceChildren(); };
   }
   return { mount, STUDIOS, names: Object.keys(LOOKS) };

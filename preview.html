@@ -12550,6 +12550,7 @@
                                     <span style="font-size:16px;">&#x1F4BC;</span>
                                     <h3 style="margin:0; font-size:14px; font-weight:800; color:var(--cyan); letter-spacing:0.08em; font-family:'Orbitron',sans-serif;">PROJECTS & LINKS</h3>
                                 </div>
+                                <button id="portfolio-about-btn" onclick="portfolioEditAbout()" style="display:none; margin-left:auto; margin-right:10px; background:rgba(139,92,246,0.12); border:1px solid rgba(139,92,246,0.35); color:#cdbcff; padding:6px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Share Tech Mono',monospace;">ABOUT ME SLIDES</button>
                                 <button id="portfolio-add-project-btn" onclick="portfolioAddProject()" style="display:none; background:rgba(0,240,255,0.08); border:1px solid rgba(0,240,255,0.2); color:var(--cyan); padding:6px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; font-family:'Share Tech Mono',monospace;">+ ADD PROJECT</button>
                             </div>
                             <div id="portfolio-projects-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:14px;"></div>
@@ -16774,16 +16775,7 @@
                         return wrap('<img src="' + escapeHtmlPP(img || url) + '" alt="" style="width:100%;height:100%;object-fit:cover;">');
                     }
                     if (url) {
-                        var src = url;
-                        var yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
-                        if (yt) src = 'https://www.youtube.com/embed/' + yt[1];
-                        var vm = url.match(/vimeo\.com\/(\d+)/);
-                        if (vm) src = 'https://player.vimeo.com/video/' + vm[1];
-                        if (/canva\.com\/design\//.test(url) && !/\/view/.test(url)) {
-                            src = url.replace(/\/(edit|watch).*$/, '') + '/view?embed';
-                        }
-                        var gs = url.match(/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]+)/);
-                        if (gs) src = 'https://docs.google.com/presentation/d/' + gs[1] + '/embed?start=false&loop=false';
+                        var src = window.pflxEmbedSrc ? window.pflxEmbedSrc(url) : url;
                         return wrap('<iframe src="' + escapeHtmlPP(src) + '" allow="accelerometer *; autoplay *; clipboard-write *; encrypted-media *; fullscreen *; gyroscope *; picture-in-picture *; web-share *; microphone *; camera *" allowfullscreen sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads allow-pointer-lock allow-orientation-lock allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" style="width:100%;height:100%;border:0;"></iframe>');
                     }
                     if (html) {
@@ -16919,6 +16911,15 @@
                     if (lookUndo) { try { lookUndo(); } catch (e) {} lookUndo = null; }
                     if (container) container.style.cssText = '';
                 }
+                // Project stories and About Me slides (story.js). Loaded only for a portfolio that has some.
+                function hasStories(data) { return !!data.about || (data.projects || []).some(function (p) { return p && p.story; }); }
+                function loadStoryFile() {
+                    if (window.PFLXStory) return Promise.resolve();
+                    return new Promise(function (ok, no) {
+                        var s = document.createElement('script'); s.src = '/public/portfolio-looks/story.js';
+                        s.onload = ok; s.onerror = no; document.head.appendChild(s);
+                    });
+                }
                 function loadLookFiles() {
                     if (window.PFLXLooks) return Promise.resolve();
                     return new Promise(function (ok, no) {
@@ -16938,7 +16939,8 @@
                 function renderLook(container, data) {
                     var run = lookRun, stop = setTimeout(classic, 10000);
                     function classic() { if (run === lookRun) { clearTimeout(stop); renderPublic(data, true); } }
-                    loadLookFiles().then(function () {
+                    // If the stories will not load, the look still shows the plain projects.
+                    Promise.all([loadLookFiles(), hasStories(data) ? loadStoryFile().catch(function () {}) : null]).then(function () {
                         if (run !== lookRun) return;
                         if (window.PFLXLooks.names.indexOf(data.look) < 0) return classic();
                         var host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }), box = document.createElement('div');
@@ -16951,7 +16953,7 @@
                                 var top = document.getElementById('pflx-exit-preview-wrap') ? '64px' : '0px';
                                 box.style.setProperty('--bar', top);
                                 container.style.cssText = 'padding:' + top + ' 0 0;';
-                                lookUndo = window.PFLXLooks.mount(box, data, { look: data.look, studio: data.lookStudio, media: function (p) {
+                                lookUndo = window.PFLXLooks.mount(box, data, { look: data.look, studio: data.lookStudio, story: window.PFLXStory, media: function (p) {
                                     var url = String(p.embedUrl || '').trim();
                                     if (p.mediaType === 'none' || p.mediaType === 'image' || (url ? !/^https?:/i.test(url) : !p.embedHtml)) return '';
                                     return renderPublicMedia(p);
@@ -17026,6 +17028,8 @@
                         html += '<div style="background:rgba(167,139,250,0.05);border:1px solid rgba(167,139,250,0.18);border-radius:16px;padding:22px 24px;margin-bottom:24px;"><h3 style="margin:0 0 12px;font-size:13px;color:#a78bfa;letter-spacing:0.08em;">&#x270D; BIO & VISION</h3><div style="font-size:14px;color:rgba(255,255,255,0.75);line-height:1.7;white-space:pre-wrap;">' + escapeHtmlPP(data.bio) + '</div></div>';
                     }
 
+                    if (data.about) html += '<div data-pp-about></div>';
+
                     // Projects
                     if (data.projects && data.projects.length) {
                         html += '<h2 style="color:#00f0ff;margin:28px 0 14px;font-size:15px;letter-spacing:0.08em;">&#x1F4BC; PROJECTS & LINKS</h2>';
@@ -17036,6 +17040,7 @@
                             html += renderPublicMedia(p);
                             html += '<h4 style="margin:0 0 6px;color:white;font-family:\'Jura\',sans-serif;font-size:14px;">' + escapeHtmlPP(p.title) + '</h4>';
                             if (p.description) html += '<p style="margin:0 0 10px;font-size:12px;color:#999;line-height:1.5;">' + escapeHtmlPP(p.description) + '</p>';
+                            html += '<span data-pp-story="' + data.projects.indexOf(p) + '"></span>';
                             if (p.url) html += '<a href="' + escapeHtmlPP(p.url) + '" target="_blank" rel="noopener" style="color:#00f0ff;font-size:12px;font-weight:700;text-decoration:none;">&#x1F517; ' + escapeHtmlPP(p.linkLabel || 'View Project') + '</a>';
                             if (p.tags) {
                                 html += '<div style="margin-top:8px;">';
@@ -17075,6 +17080,16 @@
                     html += '</div>';
 
                     container.innerHTML = html;
+                    if (hasStories(data)) loadStoryFile().then(function () {
+                        var S = window.PFLXStory;
+                        function add(at, label, act) { var b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = act; b.style.cssText = 'display:block;min-height:44px;margin:0 0 12px;padding:8px 18px;border-radius:10px;border:1px solid #00f0ff;background:rgba(0,240,255,0.12);color:#d9fbff;font:700 14px Jura,sans-serif;cursor:pointer;'; at.appendChild(b); }
+                        container.querySelectorAll('[data-pp-story]').forEach(function (at) {
+                            var p = data.projects[+at.dataset.ppStory];
+                            if (S.parts(p).length) add(at, 'See the full story', function () { S.open(p, { into: container }); });
+                        });
+                        var about = container.querySelector('[data-pp-about]');
+                        if (about && S.aboutParts(data.about).length) add(about, 'Meet my character and brand', function () { S.openAbout(data.about, { into: container }); });
+                    }, function () {});
                     document.title = (user.brand || brand) + ' — PFLX Portfolio';
                 }
 
@@ -67753,19 +67768,9 @@ RESPONSE RULES:
                 </div>
             `;
         }
-        // Opens the normal New Project form (same code path as +ADD PROJECT,
-        // so every existing embed/validation rule already applies), then
-        // pre-fills it for the Canva slot specifically.
+        // Opens the project form, ready for the Canva slot.
         function portfolioAddCanvaSlotProject() {
-            portfolioAddProject();
-            const titleF = document.getElementById('pf-proj-title');
-            const mediaF = document.getElementById('pf-proj-mediatype');
-            const urlF = document.getElementById('pf-proj-embedurl');
-            const slotF = document.getElementById('pf-proj-slotkey');
-            if (titleF && !titleF.value) titleF.value = 'Canva Digital Portfolio';
-            if (mediaF) { mediaF.value = 'slides'; portfolioMediaTypeChanged(); }
-            if (urlF) urlF.placeholder = 'Paste your Canva Digital Portfolio share link (Share \u2192 Copy link)\u2026';
-            if (slotF) slotF.value = PFLX_CANVA_SLOT_KEY;
+            portfolioEditStory(-1, 'title', { title: 'Canva Digital Portfolio', mediaType: 'slides', slotKey: PFLX_CANVA_SLOT_KEY });
         }
         function portfolioRenderProjects(data) {
             const grid = document.getElementById('portfolio-projects-grid');
@@ -67784,6 +67789,7 @@ RESPONSE RULES:
                 <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:20px;position:relative;transition:border-color .2s;" onmouseover="this.style.borderColor='rgba(0,240,255,0.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.07)'">
                     ${portfolioEditMode ? `<button onclick="portfolioRemoveProject(${i})" style="position:absolute;top:10px;right:10px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#ef4444;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2;">&#x2715;</button>` : ''}
                     ${portfolioRenderProjectMedia(p)}
+                    ${portfolioStoryBar(p, i)}
                     <h4 style="margin:0 0 6px;font-size:16px;font-weight:800;color:#f0f0ff;">${escapeHtml(p.title || 'Untitled')}</h4>
                     <p style="margin:0 0 12px;font-size:12px;color:rgba(255,255,255,0.5);line-height:1.5;">${pflxLinkify(p.description || '')}</p>
                     ${p.url ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--cyan);text-decoration:none;padding:5px 12px;border-radius:8px;background:rgba(0,240,255,0.06);border:1px solid rgba(0,240,255,0.15);transition:background .2s;" onmouseover="this.style.background='rgba(0,240,255,0.12)'" onmouseout="this.style.background='rgba(0,240,255,0.06)'">
@@ -68001,20 +68007,7 @@ RESPONSE RULES:
 
             // Normalize known embed URLs
             if (url) {
-                let src = url;
-                // YouTube
-                const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
-                if (yt) src = 'https://www.youtube.com/embed/' + yt[1];
-                // Vimeo
-                const vm = url.match(/vimeo\.com\/(\d+)/);
-                if (vm) src = 'https://player.vimeo.com/video/' + vm[1];
-                // Canva design link → embed
-                if (/canva\.com\/design\//.test(url) && !/\/view/.test(url)) {
-                    src = url.replace(/\/(edit|watch).*$/, '') + '/view?embed';
-                }
-                // Google Slides → embed
-                const gs = url.match(/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]+)/);
-                if (gs) src = 'https://docs.google.com/presentation/d/' + gs[1] + '/embed?start=false&loop=false';
+                const src = pflxEmbedSrc(url);
                 return wrap(`<iframe src="${escapeHtml(src)}" allow="accelerometer *; autoplay *; clipboard-write *; encrypted-media *; fullscreen *; gyroscope *; picture-in-picture *; web-share *; microphone *; camera *" allowfullscreen sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads allow-pointer-lock allow-orientation-lock allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" style="width:100%; height:100%; border:0;"></iframe>`);
             }
 
@@ -68180,7 +68173,8 @@ RESPONSE RULES:
                 tagline: d.tagline || '',
                 banner: d.banner || '',
                 hideRealName: d.hideRealName !== false,
-                projects: Array.isArray(d.projects) ? d.projects : []
+                projects: portfolioShownProjects(d.projects),
+                about: portfolioShown(d.about) || null
             };
         }
 
@@ -68299,6 +68293,8 @@ RESPONSE RULES:
             var cohort = (Array.isArray(player.cohorts) ? player.cohorts.join(', ') : player.cohort) || 'PlayerPool';
             var taskStats = pflxPlayerTaskStats(player);
             var projects = Array.isArray(data.projects) ? data.projects : [];
+            window.__pfViewing = projects; // portfolioViewStory and portfolioViewAbout open from here
+            window.__pfViewingAbout = data.about || null;
 
             var bannerHtml = data.banner
                 ? '<img src="' + escapeHtml(data.banner) + '" style="width:100%;height:220px;object-fit:cover;display:block;">'
@@ -68327,10 +68323,12 @@ RESPONSE RULES:
             }).join('');
 
             var projectsHtml;
+            var aboutHtml = data.about ? '<button type="button" onclick="portfolioViewAbout()" style="min-height:44px;margin-bottom:14px;padding:8px 16px;border-radius:10px;border:1px solid rgba(139,92,246,0.5);background:rgba(139,92,246,0.14);color:#cdbcff;font-weight:700;font-size:13px;cursor:pointer;">See character and brand</button>' : '';
             if (projects.length) {
-                projectsHtml = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">' + projects.map(function (p) {
+                projectsHtml = aboutHtml + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">' + projects.map(function (p) {
                     return '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:20px;">' +
                         ((typeof portfolioRenderProjectMedia === 'function') ? portfolioRenderProjectMedia(p) : '') +
+                        (p && p.story ? '<button type="button" onclick="portfolioViewStory(' + projects.indexOf(p) + ')" style="min-height:44px;margin-bottom:12px;padding:8px 16px;border-radius:10px;border:1px solid rgba(0,240,255,0.4);background:rgba(0,240,255,0.1);color:#d9fbff;font-weight:700;font-size:13px;cursor:pointer;">See the full story</button>' : '') +
                         '<h4 style="margin:0 0 6px;font-size:16px;font-weight:800;color:#f0f0ff;">' + escapeHtml(p.title || 'Untitled') + '</h4>' +
                         '<p style="margin:0 0 12px;font-size:12px;color:rgba(255,255,255,0.5);line-height:1.5;">' + ((typeof pflxLinkify === 'function') ? pflxLinkify(p.description || '') : escapeHtml(p.description || '')) + '</p>' +
                         (p.url ? '<a href="' + escapeHtml(p.url) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--cyan);text-decoration:none;padding:5px 12px;border-radius:8px;background:rgba(0,240,255,0.06);border:1px solid rgba(0,240,255,0.15);">' + escapeHtml(p.linkLabel || 'View Project') + '</a>' : '') +
@@ -69946,6 +69944,8 @@ RESPONSE RULES:
             if (bioDisplay) bioDisplay.style.display = portfolioEditMode ? 'none' : 'block';
             if (bioEdit) bioEdit.style.display = portfolioEditMode ? 'block' : 'none';
             if (addBtn) addBtn.style.display = portfolioEditMode ? 'inline-block' : 'none';
+            const aboutBtn = document.getElementById('portfolio-about-btn');
+            if (aboutBtn) aboutBtn.style.display = portfolioEditMode ? 'inline-block' : 'none';
             if (tagDisp) tagDisp.style.display = portfolioEditMode ? 'none' : 'block';
             if (tagEdit) tagEdit.style.display = portfolioEditMode ? 'block' : 'none';
             if (idToggle) idToggle.style.display = portfolioEditMode ? 'flex' : 'none';
@@ -70044,8 +70044,10 @@ RESPONSE RULES:
                         canvas.width = w;
                         canvas.height = h;
                         const ctx = canvas.getContext('2d');
-                        ctx.fillStyle = '#0a0e17'; // dark fallback under transparent PNGs
-                        ctx.fillRect(0, 0, w, h);
+                        if (!opts.clear) { // clear: keep see-through parts (logos)
+                            ctx.fillStyle = '#0a0e17'; // dark fallback under transparent PNGs
+                            ctx.fillRect(0, 0, w, h);
+                        }
                         ctx.drawImage(img, 0, 0, w, h);
                         try {
                             const dataUrl = canvas.toDataURL(mimeType, quality);
@@ -70105,106 +70107,119 @@ RESPONSE RULES:
         }
 
         // ── Add Project ──────────────────────────────────────────────
-        function portfolioAddProject() {
-            const data = portfolioLoadData();
-            if (!data.projects) data.projects = [];
+        // The form and the slides are in public/portfolio-looks/ (story-editor.js, story.js).
+        // Shape of project.story and portfolio.about: docs/PORTFOLIO_STORIES.md.
+        function portfolioAddProject() { portfolioEditStory(-1); }
 
-            // Show inline form
-            const grid = document.getElementById('portfolio-projects-grid');
-            const empty = document.getElementById('portfolio-projects-empty');
-            if (empty) empty.style.display = 'none';
-
-            const formId = 'pf-new-project-form';
-            if (document.getElementById(formId)) return; // already open
-
-            const formHtml = `
-                <div id="${formId}" style="grid-column:1/-1;background:rgba(0,240,255,0.04);border:2px dashed rgba(0,240,255,0.2);border-radius:16px;padding:20px;">
-                    <h4 style="margin:0 0 14px;color:var(--cyan);font-size:13px;font-weight:800;letter-spacing:0.06em;">NEW PROJECT</h4>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
-                        <input id="pf-proj-title" placeholder="Project Title" style="background:rgba(10,18,40,0.6);border:1px solid rgba(0,240,255,0.15);color:#e0e6ff;padding:10px 12px;border-radius:8px;font-family:'Jura',sans-serif;font-size:13px;">
-                        <input id="pf-proj-url" placeholder="Link URL (https://...)" style="background:rgba(10,18,40,0.6);border:1px solid rgba(0,240,255,0.15);color:#e0e6ff;padding:10px 12px;border-radius:8px;font-family:'Jura',sans-serif;font-size:13px;">
-                    </div>
-                    <textarea id="pf-proj-desc" placeholder="Description — what you built, tools used, outcome..." rows="3" style="width:100%;background:rgba(10,18,40,0.6);border:1px solid rgba(0,240,255,0.15);color:#e0e6ff;padding:10px 12px;border-radius:8px;font-family:'Jura',sans-serif;font-size:13px;resize:vertical;box-sizing:border-box;margin-bottom:10px;"></textarea>
-                    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
-                        <input id="pf-proj-tags" placeholder="Tags (comma-separated)" style="flex:1;background:rgba(10,18,40,0.6);border:1px solid rgba(0,240,255,0.15);color:#e0e6ff;padding:10px 12px;border-radius:8px;font-family:'Jura',sans-serif;font-size:13px;">
-                        <input id="pf-proj-label" placeholder="Link label" value="View Project" style="width:140px;background:rgba(10,18,40,0.6);border:1px solid rgba(0,240,255,0.15);color:#e0e6ff;padding:10px 12px;border-radius:8px;font-family:'Jura',sans-serif;font-size:13px;">
-                    <input type="hidden" id="pf-proj-slotkey" value="">
-                    </div>
-                    <!-- ══ MEDIA EMBED ══ -->
-                    <div style="margin-top:6px; padding:12px; background:rgba(139,92,246,0.05); border:1px solid rgba(139,92,246,0.15); border-radius:10px;">
-                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
-                            <span style="font-size:12px; font-weight:800; color:#a78bfa; letter-spacing:0.08em; font-family:'Share Tech Mono',monospace;">MEDIA / EMBED</span>
-                            <select id="pf-proj-mediatype" onchange="portfolioMediaTypeChanged()" style="background:rgba(10,18,40,0.7); border:1px solid rgba(139,92,246,0.3); color:#e0e6ff; padding:5px 10px; border-radius:6px; font-family:'Jura',sans-serif; font-size:12px;">
-                                <option value="none">None</option>
-                                <option value="video">Video (YouTube / Vimeo)</option>
-                                <option value="slides">Slideshow (Canva / Google Slides)</option>
-                                <option value="iframe">Other embeddable URL</option>
-                                <option value="html">Raw HTML / iframe code</option>
-                                <option value="image">Cover Image URL</option>
-                            </select>
-                        </div>
-                        <input id="pf-proj-embedurl" placeholder="Paste YouTube, Vimeo, Canva, Google Slides, or any embed URL…" style="display:none; width:100%; background:rgba(10,18,40,0.6); border:1px solid rgba(139,92,246,0.2); color:#e0e6ff; padding:9px 12px; border-radius:8px; font-family:'Jura',sans-serif; font-size:13px; box-sizing:border-box; margin-bottom:8px;">
-                        <textarea id="pf-proj-embedhtml" placeholder="Paste raw <iframe …> or any embed HTML. Rendered in a sandbox." rows="3" style="display:none; width:100%; background:rgba(10,18,40,0.6); border:1px solid rgba(139,92,246,0.2); color:#e0e6ff; padding:9px 12px; border-radius:8px; font-family:'Share Tech Mono',monospace; font-size:12px; resize:vertical; box-sizing:border-box; margin-bottom:8px;"></textarea>
-                        <input id="pf-proj-cover" placeholder="Cover image URL (optional — used when no embed)" style="display:none; width:100%; background:rgba(10,18,40,0.6); border:1px solid rgba(139,92,246,0.2); color:#e0e6ff; padding:9px 12px; border-radius:8px; font-family:'Jura',sans-serif; font-size:13px; box-sizing:border-box;">
-                    </div>
-                    <div style="display:flex;gap:10px;margin-top:14px;">
-                        <button onclick="portfolioSaveNewProject()" style="background:rgba(34,197,94,0.15);border:1px solid rgba(34,197,94,0.35);color:#22c55e;padding:8px 20px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;font-family:'Share Tech Mono',monospace;">ADD PROJECT</button>
-                        <button onclick="document.getElementById('${formId}').remove()" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);padding:8px 20px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;font-family:'Share Tech Mono',monospace;">CANCEL</button>
-                    </div>
-                </div>
-            `;
-            grid.insertAdjacentHTML('beforeend', formHtml);
-        }
-
-        // Show the correct media input based on selected type
-        function portfolioMediaTypeChanged() {
-            const t = document.getElementById('pf-proj-mediatype').value;
-            const urlF = document.getElementById('pf-proj-embedurl');
-            const htmlF = document.getElementById('pf-proj-embedhtml');
-            const coverF = document.getElementById('pf-proj-cover');
-            urlF.style.display = (t === 'video' || t === 'slides' || t === 'iframe') ? 'block' : 'none';
-            htmlF.style.display = (t === 'html') ? 'block' : 'none';
-            coverF.style.display = (t === 'image') ? 'block' : 'none';
-        }
-
-        function portfolioSaveNewProject() {
-            const title = document.getElementById('pf-proj-title').value.trim();
-            const url = document.getElementById('pf-proj-url').value.trim();
-            const desc = document.getElementById('pf-proj-desc').value.trim();
-            const tags = document.getElementById('pf-proj-tags').value.trim();
-            const linkLabel = document.getElementById('pf-proj-label').value.trim();
-            if (!title) { alert('Project title is required.'); return; }
-
-            const mediaType = (document.getElementById('pf-proj-mediatype') || {}).value || 'none';
-            const embedUrl = (document.getElementById('pf-proj-embedurl') || {}).value || '';
-            const embedHtml = (document.getElementById('pf-proj-embedhtml') || {}).value || '';
-            const coverImage = (document.getElementById('pf-proj-cover') || {}).value || '';
-            // Reserved-slot marker (PATCH v1.112) — set only when this form was
-            // opened via portfolioAddCanvaSlotProject(). Lets
-            // portfolioRenderProjects() recognize "the Canva Digital Portfolio
-            // slot is now filled" and stop showing its placeholder card, without
-            // relying on a fragile title-string match (a player could rename it).
-            const slotKey = (document.getElementById('pf-proj-slotkey') || {}).value || '';
-
-            const data = portfolioLoadData();
-            if (!data.projects) data.projects = [];
-            data.projects.push({
-                title, url, description: desc, tags,
-                linkLabel: linkLabel || 'View Project',
-                mediaType,
-                embedUrl: embedUrl.trim(),
-                embedHtml: embedHtml.trim(),
-                coverImage: coverImage.trim(),
-                slotKey: slotKey || null,
-                addedAt: new Date().toISOString()
+        let portfolioStoryFiles = null;
+        function portfolioLoadStoryFiles() {
+            const load = (name, here) => here() ? Promise.resolve() : new Promise((ok, no) => {
+                const s = document.createElement('script');
+                s.src = '/public/portfolio-looks/' + name;
+                s.onload = ok; s.onerror = no;
+                document.head.appendChild(s);
             });
-            portfolioSaveData(data);
-
-            const form = document.getElementById('pf-new-project-form');
-            if (form) form.remove();
-            portfolioRenderProjects(data);
-            // Update stats count
-            portfolioRender();
+            if (!portfolioStoryFiles) {
+                portfolioStoryFiles = load('story.js', () => window.PFLXStory).then(() => load('story-editor.js', () => window.PFLXStoryEditor));
+                portfolioStoryFiles.catch(() => { portfolioStoryFiles = null; });
+            }
+            return portfolioStoryFiles;
+        }
+        // What visitors may see. Used by PUBLISH and by the in-app profile viewer. The student's own saved
+        // copy still holds the hidden parts, like privateBio does.
+        function portfolioShown(box) {
+            if (!box || !box.hide) return box;
+            const out = { ...box };
+            Object.keys(box.hide).forEach(k => { if (box.hide[k]) delete out[k]; });
+            delete out.hide;
+            return out;
+        }
+        function portfolioShownProjects(list) {
+            return (Array.isArray(list) ? list : []).map(p => p && p.story ? { ...p, story: portfolioShown(p.story) } : p);
+        }
+        // The platform's side of the form: uploads, Nexus Studio work and module answers.
+        function portfolioStoryLink() {
+            const pid = activeSession && activeSession.id;
+            const asText = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(file); });
+            return {
+                image: file => new Promise(ok => window.pflxReadImageForUpload(file, { maxW: 1600, maxH: 1600, quality: 0.84, mimeType: file.type === 'image/png' || file.type === 'image/webp' ? 'image/webp' : 'image/jpeg', clear: true }, ok))
+                    .then(d => d ? window.pflxUploadSubmissionFile(d, file.name.replace(/\.[^.]*$/, '') + '.' + (d.match(/^data:image\/(\w+)/) || [0, 'jpg'])[1].replace('jpeg', 'jpg'), pid) : ''),
+                file: file => asText(file).then(d => window.pflxUploadSubmissionFile(d, file.name, pid)),
+                creations: async () => {
+                    const r = await fetch(window.PFLX_SUPABASE_URL + '/functions/v1/nexus-api/v1/creations/list', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PFLX-Token': window.pflxAuth.token() }, body: '{}' });
+                    if (!r.ok) throw new Error('nexus ' + r.status);
+                    return (await r.json()).creations || [];
+                },
+                answers: () => portfolioModuleAnswers(pid)
+            };
+        }
+        // The one place that reads Core Pathways answers for a portfolio (table module_saves, save_state.d).
+        // Field names follow modules/core in pflx-pathway-portal; any that are missing are skipped.
+        // The client's real name (ownname) is left behind on purpose.
+        async function portfolioModuleAnswers(pid) {
+            const client = window.pflxSupabase && window.pflxSupabase();
+            if (!client || !pid) throw new Error('not ready');
+            const res = await client.from('module_saves').select('save_state,updated_at').eq('player_id', pid).order('updated_at', { ascending: false }).limit(60);
+            if (res.error) throw new Error(res.error.message);
+            const out = { client: {}, empathy: {}, ideas: { notes: [] }, log: { entries: [] } };
+            const first = (o, k, v) => { if (!o[k] && typeof v === 'string' && v.trim()) o[k] = v.trim(); };
+            const pic = u => /^https?:\/\//i.test(u || '') ? u : '';
+            (res.data || []).forEach(row => {
+                const d = row.save_state && row.save_state.d;
+                if (!d || typeof d !== 'object') return;
+                first(out.client, 'conflict', d.cp_prob); first(out.client, 'success', d.cp_want); first(out.client, 'limits', d.cp_stop);
+                ['says', 'thinks', 'does', 'feels'].forEach(k => first(out.empathy, k, d['em_' + k]));
+                if (d.need) first(out.empathy, 'need', 'My client needs ' + d.need + (d.why ? ' because ' + d.why : ''));
+                first(out.ideas, 'big', d.line);
+                [0, 1, 2].forEach(i => [['w', 'Worst Idea'], ['fl', 'Brainstorming']].forEach(w => {
+                    const t = String(d[w[0] + i] || '').trim();
+                    if (t && out.ideas.notes.length < 6) out.ideas.notes.push({ how: w[1], text: t });
+                }));
+                (Array.isArray(d.log) ? d.log : []).forEach(e => {
+                    if (e && (e.goal || e.end)) out.log.entries.push({ date: String(e.at || row.updated_at || '').slice(0, 10), start: e.now || '', goal: e.goal || '', end: e.end || '', next: e.next || '', mins: +e.mins || '', img: pic(e.pic2) || pic(e.pic) });
+                });
+            });
+            return out;
+        }
+        function portfolioEditStory(index, at, preset) {
+            if (!activeSession) return;
+            const old = (portfolioLoadData().projects || [])[index];
+            portfolioLoadStoryFiles().then(() => window.PFLXStoryEditor.open({
+                value: old || preset || {}, at, link: portfolioStoryLink(),
+                onSave: p => {
+                    const data = portfolioLoadData(), list = data.projects = data.projects || [];
+                    p.linkLabel = p.linkLabel || 'View Project';
+                    // The list may have changed in another tab: find the same project again before writing.
+                    const same = old ? list.findIndex((x, i) => x && (old.addedAt ? x.addedAt === old.addedAt : i === index && x.title === old.title)) : -1;
+                    if (same >= 0) list[same] = p; else list.push({ url: '', description: '', tags: '', embedUrl: '', embedHtml: '', coverImage: '', slotKey: null, ...p, addedAt: p.addedAt || new Date().toISOString() });
+                    portfolioSaveData(data);
+                    portfolioRender();
+                }
+            })).catch(e => { console.error('[portfolio] story form', e); pflxToast('The project form did not load. Check your internet and try again.', 'error'); });
+        }
+        function portfolioEditAbout() {
+            if (!activeSession) return;
+            portfolioLoadStoryFiles().then(() => window.PFLXStoryEditor.open({
+                mode: 'about', value: portfolioLoadData().about || {}, link: portfolioStoryLink(),
+                onSave: a => { const data = portfolioLoadData(); data.about = a; portfolioSaveData(data); portfolioRender(); }
+            })).catch(e => { console.error('[portfolio] about form', e); pflxToast('The slides did not load. Check your internet and try again.', 'error'); });
+        }
+        // On the student's own project card: open the story, and see which parts are done.
+        function portfolioStoryBar(p, i) {
+            if (!p) return '';
+            const b = 'min-height:44px;padding:8px 16px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;';
+            const see = p.story ? `<button type="button" onclick="portfolioViewStory(${i}, true)" style="${b}border:1px solid rgba(0,240,255,0.4);background:rgba(0,240,255,0.1);color:#d9fbff;">See the full story</button>` : '';
+            const edit = portfolioEditMode ? `<button type="button" onclick="portfolioEditStory(${i})" style="${b}border:1px solid rgba(139,92,246,0.5);background:rgba(139,92,246,0.14);color:#cdbcff;">${p.story ? 'Edit project' : 'Edit and tell the full story'}</button>` : '';
+            return see || edit ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">${see}${edit}</div>` : '';
+        }
+        function portfolioViewAbout() {
+            portfolioLoadStoryFiles().then(() => { if (!window.PFLXStory.openAbout(window.__pfViewingAbout)) pflxToast('Nothing to show here yet.', 'info'); },
+                () => pflxToast('The slides did not load. Check your internet and try again.', 'error'));
+        }
+        function portfolioViewStory(i, mine) {
+            const p = mine ? (portfolioLoadData().projects || [])[i] : (window.__pfViewing || [])[i];
+            portfolioLoadStoryFiles().then(() => { if (p && !window.PFLXStory.open(p, { all: !!mine })) pflxToast(mine ? 'Add one more part to see this story.' : 'This story has nothing to show yet.', 'info'); },
+                () => pflxToast('The story did not load. Check your internet and try again.', 'error'));
         }
 
         function portfolioRemoveProject(index) {
@@ -70236,7 +70251,8 @@ RESPONSE RULES:
                 hideRealName: hideReal,
                 look: data.look || '', // '' = the classic page
                 lookStudio: data.look ? portfolioLookStudio(data, user) : '',
-                projects: data.projects || [],
+                projects: portfolioShownProjects(data.projects),
+                about: portfolioShown(data.about) || null,
                 _user: {
                     brand: user.brand || user.name || 'Player',
                     // realName only included when creator has opted in to reveal it
