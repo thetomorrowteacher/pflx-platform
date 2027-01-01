@@ -41,6 +41,7 @@ Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move 
 5. Each new record carries its template id (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
 6. Set the rewards. Every new season, checkpoint, project and task starts with none.
 7. Set the template's `status` to `ready`, bump `PFLX_PATCH`, and try one start on test data first.
+8. Merge x-live PR 3 at the same time as the template goes live, not before. Until then the fallback season's Gamma checkpoint would show Digital Citizen content.
 
 ## One route for each grade
 
