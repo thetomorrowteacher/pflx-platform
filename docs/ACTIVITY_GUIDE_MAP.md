@@ -1,6 +1,6 @@
 # PFLX season template
 
-`public/activity-guide/map.json` is the official PFLX season template: which letter, project, module and turn-in belongs to each week of Season 1 and Season 2. Mission Control > Activity Guide lays it over a start date. The page is host-only and read only.
+`public/activity-guide/map.json` is the official PFLX season template: which letter, project, module and turn-in belongs to each week of Season 1 and Season 2. Mission Control > Activity Guide lays it over a start date. The page is host-only. Its start button stays off until the template's `status` is `ready`.
 
 ## Two tracks, kept separate
 
@@ -17,18 +17,19 @@
 
 ## Starting a season creates copies
 
-Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later.
+Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later. New ids come from the season and its start date, so the same start cannot be made twice. Only content is copied: no submissions, completions, rewards, owners or dates.
 
 Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move their tasks, and attach their rewards (Beta Tester on Zeta, BrandBuilder and Portfolio Developer on Omega) to different work.
 
 ## Before go-live
 
-1. Turn off the 25 January automatic opening on `season-2027-vision` and its five checkpoints. Otherwise two seasons open together, and `pflxCurrentLiveSeason` uses whichever is listed first.
+1. Turn off the 25 January automatic opening on `season-2027-vision` and its five checkpoints. Three projects have openings of their own (Alter Ego 25 January, BrandBuilder 8 February, SparkLab 22 February), so ask about those too. Otherwise two seasons open together, and `pflxCurrentLiveSeason` uses whichever is listed first.
 2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today.
 3. Update or remove **Scaffold 10-Week Program**. `pflxScaffoldProgram` deletes an inactive checkpoint that has no tasks, projects or jobs in its own lists when its name contains a retired letter. The match is on any part of the name, so `eta` also matches Beta and Zeta. Every new checkpoint must also list its tasks in `taskIds`.
 4. Choose a start date in the future. Scheduled openings that are already due fire at once, and an open checkpoint past its end date applies late fines.
-5. Carry the template id on each copied record (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
-6. Decide the rewards for each new checkpoint. Copies must not carry old rewards by default.
+5. Each new record carries its template id (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
+6. Set the rewards. Every new season, checkpoint, project and task starts with none.
+7. Set the template's `status` to `ready`, bump `PFLX_PATCH`, and try one start on test data first.
 
 ## One route for each grade
 
