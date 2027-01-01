@@ -100,10 +100,10 @@
         });
         r.checkpoints.forEach(function (cp) {
             var cid = id('cp', cp.key), taskIds = [];
-            function task(key, title, source, item, pkey, week) {
+            function task(key, title, source, item, pkey, week) { // helpItem names a supporting task, so a later run can recognise it
                 var src = find(live.tasks, source), subs = (src && src.subtasks) || [];
                 var t = merge({ description: '', category: '', links: [], link: '', attachments: [], allowFileUpload: true, allowLinkSubmit: true, requirement: 'required', coopMode: 'solo', maxPlayers: 4 }, pick(src, TASK_COPY));
-                merge(t, { id: id('task', key), templateItem: item, roundId: cid, projectId: project[pkey].id, status: 'open', dueDate: addDays(start, week * 7 - 1), cohortIds: [cohort.id], cohorts: [cohort.id], assignedTo: [], assignedPlayers: [], submissions: [], rewardBadges: [], xcReward: 0, totalXc: 0, fineTaxIds: [], checklist: [], dependsOn: [], completionMode: 'one-time', recurring: null, createdBy: by, createdAt: today, updatedAt: now });
+                merge(t, { id: id('task', key), templateItem: item, helpItem: item ? null : key, roundId: cid, projectId: project[pkey].id, status: 'open', dueDate: addDays(start, week * 7 - 1), cohortIds: [cohort.id], cohorts: [cohort.id], assignedTo: [], assignedPlayers: [], submissions: [], rewardBadges: [], xcReward: 0, totalXc: 0, fineTaxIds: [], checklist: [], dependsOn: [], completionMode: 'one-time', recurring: null, createdBy: by, createdAt: today, updatedAt: now });
                 t.subtasks = subs.map(function (x, i) { return { id: 'st-' + run + '-' + key.replace(/\./g, '-') + '-' + i, label: x.label, link: x.link || '', completed: false }; });
                 if (title) t.title = title;
                 out.tasks.push(t); taskIds.push(t.id); project[pkey].taskIds.push(t.id);
@@ -114,7 +114,7 @@
                     task(g.id, r.season.letters[g.week - 1] + ': ' + g.name, g.copyTurnInFrom, g.id, p.project.key, g.week);
                 });
             });
-            out.checkpoints.push({ id: cid, name: 'Checkpoint ' + cp.letters.join(' + '), templateItem: cp.key, seasonId: seasonId, status: 'inactive', startDate: cp.start, endDate: cp.end, schedule: opensOn(cid, cp.start, r.end), taskIds: taskIds, projectIds: [], jobIds: [], assignedTo: [cohort.name], rewardBadges: [], xcReward: 0, fineTaxIds: [], links: [], attachments: [], createdBy: by, updatedAt: now });
+            out.checkpoints.push({ id: cid, name: 'Checkpoint ' + cp.letters.join(' + '), templateItem: cp.key, seasonId: seasonId, status: 'inactive', startDate: cp.start, endDate: cp.end, schedule: opensOn(cid, cp.start, cp.end), taskIds: taskIds, projectIds: [], jobIds: [], assignedTo: [cohort.name], rewardBadges: [], xcReward: 0, fineTaxIds: [], links: [], attachments: [], createdBy: by, updatedAt: now });
         });
         return out;
     }
@@ -198,7 +198,7 @@
                 '<label style="font-size:12px;color:rgba(255,255,255,0.7);">Who it is for<select id="mc-guide-cohort" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;"><option value="">Choose a cohort</option>' +
                 mcCohortGroups.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cohortId ? ' selected' : '') + '>' + esc(c.name || c.id) + '</option>'; }).join('') + '</select></label>' +
                 (asking && !stop ? '<button class="mc-btn mc-btn-green" id="mc-guide-yes">Create it for ' + esc(g.name) + '</button><button class="mc-btn" id="mc-guide-no">Cancel</button>' : '<button class="mc-btn mc-btn-green" id="mc-guide-start-season"' + (stop ? ' disabled style="opacity:0.45;cursor:not-allowed;" aria-describedby="mc-guide-why"' : '') + '>Start this season</button>') +
-                '</div><div id="mc-guide-why" role="status" style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">' + esc(done || (asking && !stop ? 'This adds the new records. Checkpoints open on their own dates, starting ' + day(r.start) + ', and close as completed the day after the season ends.' : stop)) + '</div></div>';
+                '</div><div id="mc-guide-why" role="status" style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">' + esc(done || (asking && !stop ? 'This adds the new records. Checkpoints open on their own dates, starting ' + day(r.start) + ', and each closes as completed the day after its deadline.' : stop)) + '</div></div>';
         }
         function begin() {
             if (why()) { asking = false; draw(body); return; }

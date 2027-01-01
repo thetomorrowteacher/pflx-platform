@@ -11569,6 +11569,7 @@
                                     <button class="mc-btn" onclick="if(window.mcRenderGuideMap)mcRenderGuideMap()" style="font-size:12px;padding:7px 14px;">&#x21BB; Refresh</button>
                                 </div>
                                 <div id="mc-guidemap-body"></div>
+                                <div id="mc-progress-rules-body"></div>
                             </div>
 
                             <div class="mc-panel" id="mc-panel-progress">
@@ -32380,6 +32381,8 @@
                 if (!item) return false;
                 var CLOSED = { completed: 1, archived: 1 };
                 if (CLOSED[String(item.status || '').toLowerCase()]) return true;
+                // Season template: unfinished work stays active through the next checkpoint (progress-rules.js).
+                if (window.pflxProgress && window.pflxProgress.carried(item)) return false;
                 var pjs = (typeof mcProjects !== 'undefined' && Array.isArray(mcProjects)) ? mcProjects : [];
                 var cps = (typeof mcCheckpoints !== 'undefined' && Array.isArray(mcCheckpoints)) ? mcCheckpoints : [];
                 var proj = null;
@@ -38804,8 +38807,10 @@ function ppRenderCheckpoints(el) {
         // State of one task FOR a specific player: 'approved' | 'submitted' | 'open'.
         // Prefers a per-player entry in task.submissions[] when present; otherwise
         // falls back to the shared single-status model (task.status/submission).
-        function pflxTaskStateForPlayer(task, pid) {
+        // ownOnly skips work credited from an earlier run of the season template.
+        function pflxTaskStateForPlayer(task, pid, ownOnly) {
             if (!task) return 'open';
+            if (!ownOnly && window.pflxProgress && window.pflxProgress.credited(task, pid)) return 'approved';
             // July 19: legacy submissions recorded submittedBy as the player's
             // BRAND or NAME (not id) — those never matched, so a player's own
             // earlier work rendered as "not done" (Feba's Monday submissions).
@@ -39211,6 +39216,8 @@ function ppRenderCheckpoints(el) {
                 // Hosts / elevated tiers always pass (testing + management).
                 if ((typeof pflxIsHostRole === 'function' && pflxIsHostRole(player.role))
                     || (typeof window.pflxHostTier === 'function' && !!window.pflxHostTier(player))) return null;
+                var paused = window.pflxProgress ? window.pflxProgress.lock(task, player) : null;
+                if (paused) return paused;
                 var cps = (typeof mcCheckpoints !== 'undefined' && Array.isArray(mcCheckpoints)) ? mcCheckpoints : [];
                 var cp = cps.find(function (c) { return c && ppItemInCheckpoint(task, c.id); });
                 if (!cp) {
@@ -39245,6 +39252,7 @@ function ppRenderCheckpoints(el) {
         window.pflxTaskCheckpointLock = pflxTaskCheckpointLock;
         function pflxCheckpointLockMsg(lk) {
             if (!lk) return '';
+            if (lk.reason === 'paused') return '🔒 ' + lk.message;
             return lk.reason === 'progression'
                 ? '🔒 ' + lk.cpName + ' hasn\'t started yet — finish and get approval on ' + lk.blockedBy + ' to unlock it early.'
                 : '🔒 This task isn\'t open yet.';
@@ -39977,7 +39985,7 @@ function ppRenderCheckpoints(el) {
             // xcReward + rewardBadges. Idempotent via obj._cpRewardedAt so
             // re-saving an already-completed CP does not double-pay.
             var __cpPrevStatus = (mcCPEditIndex >= 0 && mcCheckpoints[mcCPEditIndex]) ? mcCheckpoints[mcCPEditIndex].status : null;
-            if (mcCPEditIndex >= 0) { mcCheckpoints[mcCPEditIndex] = obj; }
+            if (mcCPEditIndex >= 0) { mcCheckpoints[mcCPEditIndex] = window.pflxKeepTemplate ? window.pflxKeepTemplate(mcCheckpoints[mcCPEditIndex], obj) : obj; }
             else { mcCheckpoints.push(obj); }
             try {
                 if (obj.status === 'completed' && !obj._cpRewardedAt && window.PflxDataBus) {
@@ -42919,7 +42927,7 @@ function ppRenderCheckpoints(el) {
                 tierVariants: existing ? (existing.tierVariants || undefined) : undefined
             };
 
-            if (mcTaskEditIndex >= 0) { mcTasks[mcTaskEditIndex] = obj; }
+            if (mcTaskEditIndex >= 0) { mcTasks[mcTaskEditIndex] = window.pflxKeepTemplate ? window.pflxKeepTemplate(mcTasks[mcTaskEditIndex], obj) : obj; }
             else { mcTasks.push(obj); }
             mcSaveData('tasks');
             _mcSyncTaskProjectLink(obj.id, obj.projectId);
@@ -43076,7 +43084,7 @@ function ppRenderCheckpoints(el) {
                 coopPlayers: existing ? (existing.coopPlayers || []) : []
             };
 
-            if (mcProjectEditIndex >= 0) { mcProjects[mcProjectEditIndex] = obj; }
+            if (mcProjectEditIndex >= 0) { mcProjects[mcProjectEditIndex] = window.pflxKeepTemplate ? window.pflxKeepTemplate(mcProjects[mcProjectEditIndex], obj) : obj; }
             else { mcProjects.push(obj); }
             mcSaveData('projects');
 
@@ -43224,7 +43232,7 @@ function ppRenderCheckpoints(el) {
                 createdBy: activeSession ? activeSession.brand : 'host'
             };
 
-            if (mcCPEditIndex >= 0) { mcCheckpoints[mcCPEditIndex] = obj; }
+            if (mcCPEditIndex >= 0) { mcCheckpoints[mcCPEditIndex] = window.pflxKeepTemplate ? window.pflxKeepTemplate(mcCheckpoints[mcCPEditIndex], obj) : obj; }
             else { mcCheckpoints.push(obj); }
             mcSaveData('checkpoints');
 
@@ -43893,7 +43901,7 @@ function ppRenderCheckpoints(el) {
                 coopPlayers: mcTaskEditIndex >= 0 && mcTasks[mcTaskEditIndex] ? (mcTasks[mcTaskEditIndex].coopPlayers || []) : []
             };
 
-            if (mcTaskEditIndex >= 0) { mcTasks[mcTaskEditIndex] = obj; }
+            if (mcTaskEditIndex >= 0) { mcTasks[mcTaskEditIndex] = window.pflxKeepTemplate ? window.pflxKeepTemplate(mcTasks[mcTaskEditIndex], obj) : obj; }
             else { mcTasks.push(obj); }
             mcSaveData('tasks');
             _mcSyncTaskProjectLink(obj.id, obj.projectId);
@@ -44666,6 +44674,7 @@ function ppRenderCheckpoints(el) {
                 function payOut(rec, kind, label) {
                     rec.completionAwards = rec.completionAwards || {};
                     if (rec.completionAwards[playerId]) return false;
+                    if (window.pflxProgress && window.pflxProgress.paidBefore(rec, playerId)) return false;
                     // PRIZE PACK (Sept 3) — guard now set up-front (was
                     // previously set only after the "nothing to award" early
                     // return below, or after a real flat payout), so a
@@ -46317,7 +46326,7 @@ function ppRenderCheckpoints(el) {
                 coopPlayers: mcProjectEditIndex >= 0 && mcProjects[mcProjectEditIndex] ? (mcProjects[mcProjectEditIndex].coopPlayers || []) : []
             };
 
-            if (mcProjectEditIndex >= 0) { mcProjects[mcProjectEditIndex] = obj; }
+            if (mcProjectEditIndex >= 0) { mcProjects[mcProjectEditIndex] = window.pflxKeepTemplate ? window.pflxKeepTemplate(mcProjects[mcProjectEditIndex], obj) : obj; }
             else { mcProjects.push(obj); }
             mcSaveData('projects');
 
@@ -82267,11 +82276,19 @@ RESPONSE RULES:
                 ctx = ctx || {};
                 if (!ctx.playerId) return [];
                 var fired = [];
-                catalog().forEach(function (raw) {
-                    if (!raw || !raw.autoApply) return;
-                    if ((raw.triggerEvent || 'manual') !== triggerEvent) return;
+                var matches = catalog().filter(function (raw) {
+                    if (!raw || !raw.autoApply) return false;
+                    if ((raw.triggerEvent || 'manual') !== triggerEvent) return false;
+                    var scope = resolve(raw).scope;
+                    return !(ctx.targetType && scope && scope !== 'all' && scope !== ctx.targetType);
+                });
+                // Season template rules: one sent-back turn-in brings one fine, the smallest.
+                if (triggerEvent === 'incomplete_submission' && window.pflxProgress && window.pflxProgress.oneFine()) {
+                    var taxes = matches.filter(function (m) { return resolve(m).type === 'tax'; }).sort(function (a, b) { return resolve(a).effectValue - resolve(b).effectValue; });
+                    matches = matches.filter(function (m) { return taxes.indexOf(m) < 1; });
+                }
+                matches.forEach(function (raw) {
                     var mod = resolve(raw);
-                    if (ctx.targetType && mod.scope && mod.scope !== 'all' && mod.scope !== ctx.targetType) return;
                     var r = applyToPlayer(mod, ctx.playerId, {
                         reason: (mod.type === 'tax' ? 'Auto-fine: ' : 'Auto-bonus: ') + mod.name + ' (' + triggerEvent + ')',
                         targetType: ctx.targetType, targetId: ctx.targetId, source: 'auto:' + triggerEvent
@@ -82622,6 +82639,7 @@ RESPONSE RULES:
                         assignedIds(it).forEach(function (pid) {
                             if (!__realPids[pid]) return;
                             if (fired[pid]) return;
+                            if (targetType === 'task' && window.pflxProgress && window.pflxProgress.skipMissed(it, pid)) return;
                             fired[pid] = true; dirty[flag] = true;
                             window.pflxModifiers.fireEvent(trigger, { playerId: pid, targetType: targetType, targetId: it.id, cohort: it.cohort });
                         });
@@ -103128,6 +103146,7 @@ window.PFLX_HT_EXTRA = function (H) {
 </script>
 <script src="/public/pflx-gamepad.js" defer></script>
 <script src="/public/activity-guide/guide-map.js" defer></script>
+<script src="/public/activity-guide/progress-rules.js" defer></script>
 <script>
 /* ═══ PATCH PLATFORM v300 -- Gimkit import (game results from the 'Game Results → PFLX' Chrome extension: Gimkit, Blooket) ═══
    The extension posts { type:'PFLX_GAME_IMPORT', version:1, exportId, summary } to this
