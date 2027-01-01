@@ -14967,6 +14967,7 @@
                     <button class="xbot-mode-tab active" data-mode="chat" onclick="switchXBotMode('chat')">Chat</button>
                     <button class="xbot-mode-tab" data-mode="voice" onclick="switchXBotMode('voice')">Voice</button>
                     <button class="xbot-mode-tab" data-mode="notes" onclick="switchXBotMode('notes')">📝 Notes</button>
+                    <button class="xbot-mode-tab" data-mode="brain" onclick="switchXBotMode('brain')">🧠 Brain</button>
                     <button class="xbot-mode-tab" data-mode="yt" onclick="switchXBotMode('yt')" id="xbot-tab-yt" style="display:none;">▶ YouTube</button>
                     <button class="xbot-mode-tab" data-mode="host" onclick="switchXBotMode('host')" id="xbot-tab-host" style="display:none;">Host</button>
                     <button class="xbot-mode-tab" data-mode="live" onclick="switchXBotMode('live')" id="xbot-tab-live" style="display:none;">🔴 Live</button>
@@ -15010,6 +15011,29 @@
                     <button class="xbot-quick-btn" data-action="missions">🎯 Missions</button>
                     <button class="xbot-quick-btn" data-action="help">❓ Help</button>
                     <button class="xbot-quick-btn" data-action="rank">🏆 My Rank</button>
+                </div>
+
+                <!-- Brain: every PFLX word, search and browse. Code and data: public/xbot-brain/ -->
+                <style>
+                #xbot-brain-section .xbr-title { font-family:'Orbitron',sans-serif; font-size:12px; color:rgba(0,240,255,0.7); letter-spacing:2px; margin-bottom:10px; }
+                #xbot-brain-section .xbr-sub, #xbot-brain-section .xbr-empty { font-size:12px; color:#8a92b0; margin:0 0 10px; }
+                #xbot-brain-section .xbr-label { display:block; font-size:12px; color:#8a92b0; margin-bottom:4px; }
+                #xbot-brain-section .xbr-in { width:100%; padding:8px 10px; margin-bottom:10px; background:rgba(10,18,40,0.6); border:1px solid rgba(0,240,255,0.12); border-radius:6px; color:#e0e6ff; font-size:13px; }
+                #xbot-brain-section .xbr-card { border:1px solid rgba(0,240,255,0.12); border-radius:8px; background:rgba(10,18,40,0.5); margin-bottom:8px; }
+                #xbot-brain-section .xbr-head { display:block; width:100%; text-align:left; padding:10px 12px; background:none; border:none; color:#e0e6ff; font:inherit; font-size:14px; cursor:pointer; }
+                #xbot-brain-section .xbr-head b { display:block; color:var(--cyan); margin-bottom:2px; }
+                #xbot-brain-section .xbr-more { padding:0 12px 10px; font-size:13px; color:#e0e6ff; }
+                #xbot-brain-section .xbr-more p { margin:0 0 8px; }
+                #xbot-brain-section .xbr-more ol { margin:0 0 8px; padding-left:20px; }
+                #xbot-brain-section .xbr-pick { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+                #xbot-brain-section .xbr-pick .xbot-quick-btn { white-space:normal; text-align:left; color:#e0e6ff; }
+                #xbot-brain-section .xbr-yes { border-color:#34d399; color:#34d399 !important; }
+                #xbot-brain-section .xbr-no { border-color:#f97316; color:#f97316 !important; }
+                #xbot-brain-section .xbr-note:not(:empty) { margin-bottom:8px; }
+                #xbot-brain-section .xbr-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:12px; color:#8a92b0; }
+                </style>
+                <div id="xbot-brain-section" style="flex:1;overflow-y:auto;padding:16px;display:none;">
+                    <div id="xbot-brain-root"></div>
                 </div>
 
                 <!-- v217 YouTube Section (search, resources, host tools) -->
@@ -64138,6 +64162,8 @@ function ppRenderCheckpoints(el) {
             if (notesSection) notesSection.style.display = 'none';
             var ytSection = document.getElementById('xbot-yt-section');   // v217
             if (ytSection) ytSection.style.display = 'none';
+            var brainSection = document.getElementById('xbot-brain-section');
+            if (brainSection) brainSection.style.display = 'none';
             var gemBar = document.getElementById('xgem-bar');   // v218
             if (gemBar) gemBar.style.display = (mode === 'chat') ? '' : 'none';
             if (mode === 'settings') { try { if (window.pflxYT) window.pflxYT.fillKeyInputs(); } catch (e) {} try { if (window.pflxVoice) window.pflxVoice.render(); } catch (e) {} }
@@ -64169,6 +64195,15 @@ function ppRenderCheckpoints(el) {
                 if (notesSection) {
                     notesSection.style.display = 'block';
                     if (typeof window.xbotNotesLoad === 'function') window.xbotNotesLoad();
+                }
+            } else if (mode === 'brain') {
+                voiceSection.classList.add('hidden');
+                chatMessages.style.display = 'none';
+                quickActions.style.display = 'none';
+                inputArea.style.display = 'none';
+                if (brainSection) {
+                    brainSection.style.display = 'block';
+                    if (window.pflxBrain) window.pflxBrain.show();
                 }
             } else if (mode === 'yt') {   // v217
                 voiceSection.classList.add('hidden');
@@ -64761,6 +64796,7 @@ RESPONSE RULES:
                     // BRAIN retrieval: pull the passages most relevant to
                     // THIS question from across every imported document
                     var retrieved = (typeof xbotRetrieve === 'function' && userInput) ? xbotRetrieve(userInput, 6000) : '';
+                    if (window.pflxBrain && userInput) retrieved = window.pflxBrain.context(userInput) + retrieved;   // exact word meanings first
                     if (window.XBOT_KB && ((XBOT_KB.text && XBOT_KB.text.trim()) || retrieved)) {
                         kbBlock = '\n\n══ HOST KNOWLEDGE BASE (AUTHORITATIVE) ══\n'
                             + 'The platform host wrote the following. It OVERRIDES anything else you believe:\n'
@@ -65044,11 +65080,15 @@ RESPONSE RULES:
             async respond(userInput, extra) {
                 const __IMG = window.pflxXBotImages;
                 const __images = (__IMG && extra && extra.images) ? __IMG.clean(extra.images) : [];   // v226
+                // Brain: load the PFLX word list (once), so X-Bot knows the exact meaning. Never waits long, never blocks an answer.
+                try { if (window.pflxBrain) await Promise.race([window.pflxBrain.ready(), new Promise(function (r) { setTimeout(r, 2500); })]); } catch (e) {}
+                const __brain = window.pflxBrain ? window.pflxBrain.answer(userInput) : '';
                 // BYO-LLM: overlay the player's own key, then gate a dormant X-Bot.
                 try {
                     if (window.pflxPlayerAI) {
                         pflxPlayerAI.applyToEngine();
                         if (!pflxPlayerAI.isActivated()) {
+                            if (__brain) return { text: __brain, model: 'brain', routed: false };   // meanings work with no AI connected
                             return { text: '⚡ X-Bot is dormant. Connect your AI to activate it — tap the ⚡ at the top of this panel.', model: 'dormant', routed: false };
                         }
                     }
@@ -65068,7 +65108,7 @@ RESPONSE RULES:
                 const avail = this.availableModels();
                 // No API keys configured — fall back to static responses
                 if (avail.length === 0) {
-                    const fallback = XBOT_STATIC.default(userInput);
+                    const fallback = __brain || XBOT_STATIC.default(userInput);
                     this.conversationHistory.push({ role: 'assistant', content: fallback });
                     return { text: fallback, model: 'static', routed: false };
                 }
@@ -105275,5 +105315,6 @@ window.pflxTickerTogglePause = function (force) {
   :root { --pflx-fs-title: 21px; --pflx-fs-hero: 24px; --pflx-fs-stat: 18px; --pflx-fs-card: 17px; }
 }
 </style>
+<script src="public/xbot-brain/brain.js" defer></script>
 </body>
 </html>

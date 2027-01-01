@@ -1,5 +1,5 @@
 // Hand-written terms for the X-Bot Brain. Module terms come from the portal course files, so do not add those here.
-// Group: {scope, modules, projects, src, status?, org?, terms}. Term: [term, meaning, {aka, kind, steps, eg, org, status, projects, modules, checkpoints, src}].
+// Group: {scope, modules, projects, src, status?, org?, terms}. Term: [term, meaning, {aka, kind, steps, eg, org, status, projects, modules, week (s1.3 = season 1 week 3: the one week it belongs to), src}].
 // scope is the first half of the id, so renaming a term here changes its id. Keep the old name in `slug` if you must rename one.
 // projects are keys from public/activity-guide/map.json. The first one is the home project.
 'use strict';
@@ -9,6 +9,8 @@ const PFLX = { type: 'pflx', ref: 'canonical-reference', label: 'PFLX reference'
 const TEMPLATE = { type: 'map', ref: 'public/activity-guide/map.json', label: 'Season template' };
 const STORY = { type: 'module', ref: 'storybuilding-nexus', label: 'Storybuilding & Storyboarding' };
 const SPARK = { type: 'module', ref: 'pe-sparklab', label: 'SparkLab' };
+// The official guide is still a draft, so its words are for hosts only until `status` below changes to live.
+const OFFICIAL = { type: 'guide', ref: '16LlIIslL0j3OB4oxNy3FFL13OI6WeH-qADhpdDYEZuo', label: 'Official PFLX Activity Guide' };
 const org = 'asbgv';
 
 module.exports = [
@@ -72,12 +74,12 @@ module.exports = [
 { scope: 'season', src: TEMPLATE, status: 'draft', terms: [
   ['Season', '10 weeks of projects in PFLX.'],
   ['Checkpoint', 'A 2-week part of a season. Each one has work to turn in.'],
-  ['Greek letter week', 'Each week of a season has a Greek letter, like Alpha or Beta. Two letters make one checkpoint.', { aka: ['Alpha', 'Beta', 'Gamma', 'Delta', 'Greek letter', 'letter'] }],
+  ['Greek letter week', 'Each week of a season has a Greek letter, like Alpha or Beta. Two letters make one checkpoint.', { aka: ['Greek letter', 'letter'] }],
   ['Turn-in', 'The work you send at the end of a step so a host can check it.', { aka: ['turn in', 'submit', 'submission'] }],
   ['Alter Ego Project', 'Your first project. Design another side of you and turn it into a brand.', { projects: ['alter-ego'], modules: ['pe-branding'] }],
   ['BrandBuilder', 'The big project. Help a client, build your idea and show it.', { projects: ['brandbuilder-1', 'sparklab', 'developers-workshop-1', 'feedforward', 'developers-workshop-2'], modules: ['pe-brandbuilder'], src: GUIDE, kind: 'process', steps: ['Empathize', 'Define', 'Ideate', 'Prototype', 'Test', 'Exhibit'] }],
   ['Pitch Stage', 'The part of the season where you say your idea out loud in a short pitch.', { projects: ['pitch-stage'], modules: ['pe-pitch'] }],
-  ['Creator’s Showdown', 'The part of the season where creators show and compete with their work.', { aka: ['Launchpad'], projects: ['creators-showdown'] }],
+  ['Creator’s Showdown', 'The part of the season where creators show and compete with their work.', { projects: ['creators-showdown'] }],
   ['Final Reload', 'The last project of Season 2. Your last chance to finish strong.', { projects: ['final-reload'] }],
 ] },
 
@@ -110,8 +112,8 @@ module.exports = [
   ['Client Profile', 'A page with the key facts about your client. Fill it in with your team.'],
   ['Empathy Map', 'A chart of what your client says, thinks, does and feels about the problem.', { aka: ['Client Empathy Map'] }],
   ['Says', 'Empathy Map box: the words your client tells you about the problem.'],
-  ['Thinks', 'Empathy Map box: what your client thinks about the problem but may not say.'],
-  ['Does', 'Empathy Map box: what your client does because of the problem.'],
+  ['Thinks', 'Empathy Map box: the ideas and worries in your client’s head that they may not say.'],
+  ['Does', 'Empathy Map box: the actions your client takes because of the problem.'],
   ['Feels', 'Empathy Map box: the emotions the problem gives your client.'],
   ['Problem Statement', 'One short sentence: who needs what, and why.'],
 ] },
@@ -197,11 +199,11 @@ module.exports = [
   ['VEX IQ', 'The main ASBGV robotics kit: motors, sensors, beams and gears for things that move, lift or sense.', { org, kind: 'tool' }],
 ] },
 { scope: 'workshop-help', src: GUIDE, modules: ['pe-developers-workshop'], projects: ['developers-workshop-1', 'feedforward'], terms: [
-  ['My build is finished. What now?', 'Ask ProtoDev for new Core Pathway options. Add one to your Build Map and keep going.', { kind: 'fix' }],
-  ['ProtoDev keeps resetting. What now?', 'Attach ProtoDev.md, your Build Map and your last Growth Log to any AI you are allowed to use. Ask it to continue.', { kind: 'fix' }],
-  ['I can’t get to my project. What now?', 'Ask ProtoDev for other steps that still move your Build Map forward. Log them in your Growth Log.', { kind: 'fix' }],
-  ['Do I start my entry numbers again?', 'No. Keep counting from your last entry.', { kind: 'fix' }],
-  ['I am done early. What now?', 'Go on a side quest. Write your start % and end % in your Growth Log.', { kind: 'fix' }],
+  ['My build is finished. What now?', 'Ask ProtoDev for new Core Pathway options. Add one to your Build Map and keep going.', { kind: 'help' }],
+  ['ProtoDev keeps resetting. What now?', 'Attach ProtoDev.md, your Build Map and your last Growth Log to any AI you are allowed to use. Ask it to continue.', { kind: 'help' }],
+  ['I can’t get to my project. What now?', 'Ask ProtoDev for other steps that still move your Build Map forward. Log them in your Growth Log.', { kind: 'help' }],
+  ['Do I start my entry numbers again?', 'No. Keep counting from your last entry.', { kind: 'help' }],
+  ['I am done early. What now?', 'Go on a side quest. Write your start % and end % in your Growth Log.', { kind: 'help' }],
   ['Side quest', 'Extra practice for when you are done or stuck, like coding or video editing.'],
 ] },
 
@@ -256,5 +258,79 @@ module.exports = [
   ['Engaging', 'People can do something, not only look.', { src: STORY }],
   ['Mindful', 'It is kind and fair to the people in the story.', { src: STORY }],
   ['Pitch Card', 'A small card with what you will say about your project.', { kind: 'process', steps: ['Hook', 'My brand', 'My client', 'My solution', 'My exhibit', 'Next'] }],
+] },
+
+/* ---------- the official guide (draft): one entry for each letter, then its words ---------- */
+{ scope: 'letter', src: OFFICIAL, status: 'draft', terms: [
+  ['Alpha', 'The Alter Ego: your character.', { kind: 'process', week: 's1.1', projects: ['alter-ego'], steps: ['Open your Digital Portfolio', 'Fill in the Personality Trait Inventory', 'Use Character Forge to make your Character Prompt', 'Finish your Character Profile', 'Turn in both slides'] }],
+  ['Beta', 'The Alter Ego: your Brand Board.', { kind: 'process', week: 's1.2', projects: ['alter-ego'], steps: ['Plan your Brand Board', 'Choose your brand name', 'Design your logo', 'Finish your Brand Board', 'Show it for 10 seconds and make it clearer', 'Turn it in'] }],
+  ['Gamma', 'The Digital Citizen: your code.', { kind: 'process', week: 's1.3', projects: ['digital-citizen'], steps: ['Map your digital footprint', 'Learn the 6 parts of a Digital Citizen', 'Check 1 post with the 5 steps', 'Write your Digital Citizen Code', 'Turn it in'] }],
+  ['Delta', 'The Age of AI: prompts and promise.', { kind: 'process', week: 's1.4', projects: ['digital-citizen'], steps: ['Learn to talk to AI', 'Make a bad prompt better', 'Catch the AI making a mistake', 'Write your AI Promise', 'Turn them in'] }],
+  ['Epsilon', 'The Digital Citizen: your campaign.', { kind: 'process', week: 's1.5', projects: ['digital-citizen'], steps: ['Choose 1 problem to fix', 'Plan your campaign', 'Make it in Nexus Studio', 'Test it for 5 seconds', 'Turn it in'] }],
+  ['Zeta', 'BrandBuilder Phase 1: empathize and define.', { kind: 'process', week: 's1.6', projects: ['brandbuilder-1'], steps: ['Fill in the Client Profile', 'Fill in the Empathy Map', 'Write your Problem Statement', 'Turn in both slides'] }],
+  ['Theta', 'SparkLab: 3 rounds.', { kind: 'process', week: 's1.7', projects: ['sparklab'], steps: ['Open SparkLab and your form', 'Round 1: 3 worst ideas, no AI', 'Round 2: flip them', 'Round 3: draw them', 'Turn in your form'] }],
+  ['Iota', 'SparkLab: your infographic.', { kind: 'process', week: 's1.8', projects: ['sparklab'], steps: ['Merge your 3 ideas into 1', 'Make your main concept art', 'Show it from 3 more angles', 'Finish your Project Development Infographic', 'Turn it in'] }],
+  ['Kappa', 'Pitch Stage: slides and script.', { kind: 'process', week: 's1.9', projects: ['pitch-stage'], steps: ['Learn the 5 steps of a pitch', 'Write your pitch', 'Make your pitch slides', 'Add a skill from your Core Pathway', 'Turn in your slides and script'] }],
+  ['Lambda', 'Pitch Stage: your final pitch.', { kind: 'process', week: 's1.10', projects: ['pitch-stage'], steps: ['Practice and record', 'Test it with 2 people', 'Step on the Pitch Stage', 'Look back on Season 1', 'Turn in your pitch video and portfolio link'] }],
+  ['Nu', 'Developer’s Workshop 1: start building.', { kind: 'process', week: 's2.1', projects: ['developers-workshop-1'], steps: ['Tell the story of your project in a storyboard', 'Get your Build Map from ProtoDev', 'Begin your prototype', 'Fill in your Daily Growth Log', 'Turn them in'] }],
+  ['Omicron', 'Developer’s Workshop 1: keep building.', { kind: 'process', week: 's2.2', projects: ['developers-workshop-1'], steps: ['Do the next steps of your Build Map', 'Finish 1 part that works before the next', 'Fill in your Daily Growth Log', 'Turn it in'] }],
+  ['Pi', 'Developer’s Workshop 1: your first version.', { kind: 'process', week: 's2.3', projects: ['developers-workshop-1'], steps: ['Get your build ready for people to try', 'Do a self-test', 'Fill in your Daily Growth Log', 'Turn in a photo or video and your log'] }],
+  ['Rho', 'FeedForward: test.', { kind: 'process', week: 's2.4', projects: ['feedforward'], steps: ['Start the FeedForward X-Gem', 'Test with 4 people', 'Do your Self-Reflection', 'Write your Revision Plan', 'Fill in your Daily Growth Log', 'Turn them in'] }],
+  ['Sigma', 'Developer’s Workshop 2: your Exhibit Plan.', { kind: 'process', week: 's2.5', projects: ['developers-workshop-2'], steps: ['Make change 1 from your Revision Plan', 'Plan your exhibit', 'Test your change', 'Fill in your Daily Growth Log', 'Turn in your Exhibit Plan and log'] }],
+  ['Tau', 'Developer’s Workshop 2: your posters.', { kind: 'process', week: 's2.6', projects: ['developers-workshop-2'], steps: ['Make changes 2 and 3', 'Test with 1 new person', 'Make your 3 posters', 'Fill in your Daily Growth Log', 'Turn them in'] }],
+  ['Chi', 'Developer’s Workshop 2: exhibit ready.', { kind: 'process', week: 's2.7', projects: ['developers-workshop-2'], steps: ['Do your Last Build Test', 'Build your exhibit', 'Write your 3-minute talk', 'Update your portfolio', 'Fill in your Daily Growth Log', 'Turn in your photos, notes and log'] }],
+  ['Xi', 'Creator’s Showdown: your sprint build.', { kind: 'process', week: 's2.8', projects: ['creators-showdown'], steps: ['Enter the Showdown', 'Run the sprint', 'Show your build in 1 minute and vote', 'Turn in your build and 1 trick'] }],
+  ['Psi', 'Launchpad: your Launch Kit.', { kind: 'process', week: 's2.9', projects: ['creators-showdown'], steps: ['Get ready to launch', 'Practice your full show', 'Do the launch check', 'Turn in your Launch Kit'] }],
+  ['Omega', 'Launch Day, then Final Reload.', { kind: 'process', week: 's2.10', projects: ['creators-showdown', 'final-reload'], steps: ['Launch it', 'Save the proof', 'Do your Self-Evaluation', 'Reload your portfolio', 'Write your Future Steps', 'Turn in your portfolio link'] }],
+] },
+{ scope: 'digital-citizen', src: OFFICIAL, status: 'draft', modules: ['cs-digital-citizen'], projects: ['digital-citizen'], terms: [
+  ['Digital citizen', 'Someone who is safe, kind and smart online.', { week: 's1.3' }],
+  ['Digital footprint', 'Everything people can find about you online.', { week: 's1.3', aka: ['footprint'] }],
+  ['Digital Citizen Code', 'Your own 6 rules for being online. Each rule starts with “I will…”.', { week: 's1.3' }],
+  ['Source', 'Where a fact comes from. Check who said it and when.', { week: 's1.3' }],
+  ['AI', 'A computer program that learns from many examples. It can write, draw and answer, and it can be wrong.', { week: 's1.4', aka: ['artificial intelligence'] }],
+  ['Prompt', 'The words you type to tell an AI what you want.', { week: 's1.4', modules: ['cs-prompt'], aka: ['prompts'] }],
+  ['AI mistake', 'When an AI sounds sure but is wrong. Always check.', { week: 's1.4', aka: ['hallucination', 'AI hallucination'] }],
+  ['AI Promise', 'Your own rules for AI: when you use it, when you do it yourself, and how you say it helped.', { week: 's1.4' }],
+  ['Campaign', 'Posts or pages with one clear message that ask people to do something.', { week: 's1.5' }],
+  ['Rumor', 'A story people share before anyone checks if it is true.', { week: 's1.5' }],
+  ['Fake AI picture', 'A picture made by AI that tries to look like a real photo.', { week: 's1.5', aka: ['deepfake'] }],
+] },
+{ scope: 'pitch-stage', src: OFFICIAL, status: 'draft', modules: ['pe-pitch'], projects: ['pitch-stage'], terms: [
+  ['Pitch', 'A short talk that makes people want to know more about your idea.'],
+  ['Pitch deck', 'The slides for your pitch. One slide for each step, with 10 words or fewer.', { week: 's1.9', aka: ['pitch slides'] }],
+  ['Script', 'The words you plan to say, written down.', { week: 's1.9' }],
+  ['Audience', 'The people who watch or listen to you.', { week: 's1.10' }],
+  ['Tell-back test', 'Give your pitch, then ask someone to say it back in 1 sentence. If they can, it is clear.', { week: 's1.10' }],
+] },
+{ scope: 'creators-showdown', src: OFFICIAL, status: 'draft', modules: [], projects: ['creators-showdown'], terms: [
+  ['Sprint', 'A short, timed build. In the Showdown: 60, 45 or 30 minutes, by level.', { week: 's2.8' }],
+  ['Squad', 'A small team in a Battle Arena challenge.', { week: 's2.8' }],
+  ['Demo', 'Showing your build while it works.', { week: 's2.8' }],
+  ['Vote', 'How creators pick the builds they like best in a Showdown.', { week: 's2.8' }],
+  ['Small and working', 'A tiny build that works beats a big one that is broken.', { week: 's2.8' }],
+  ['Launchpad', 'The weeks when you get ready to show your project to the world.', { week: 's2.9' }],
+  ['Launch', 'The moment you share your project with real people.', { week: 's2.9' }],
+  ['Launch sentence', 'One sentence: what it is, who it is for and why it matters.', { week: 's2.9' }],
+  ['Launch post', 'A post or 30-second video that tells people about your project. Ask your host before you post it.', { week: 's2.9' }],
+  ['Launch check', 'The last list before you launch.', { week: 's2.9', kind: 'process', steps: ['My prototype works', 'My QR code opens', 'My posters have one look', 'I have a plan if the internet stops'] }],
+  ['Launch Kit', 'What you turn in before launch day: your launch post or video and your finished launch check.', { week: 's2.9' }],
+  ['Backup plan', 'What you will do if something stops working, like a saved video of your build.', { week: 's2.9' }],
+  ['Hard visitor', 'Someone who asks you tough questions so you can practice.', { week: 's2.9' }],
+  ['Launch Day', 'The day visitors see your exhibit, hear your talk and try your prototype.', { week: 's2.10' }],
+  ['Proof', 'Photos, videos or words that show what you did. Ask people before you film them.', { week: 's2.10' }],
+] },
+{ scope: 'final-reload', src: OFFICIAL, status: 'draft', modules: ['pe-portfolio'], projects: ['final-reload'], terms: [
+  ['Reload your portfolio', 'Move your best 3 to 6 pieces to the front and say what, why and how for each.'],
+  ['Before and after', 'Two pictures that show how much your work changed.'],
+  ['Future Steps', 'One thing to keep building, one pathway to try and one person to help next season.'],
+  ['Strongest skill', 'The skill you can show with the best proof.'],
+] },
+{ scope: 'guide-help', src: OFFICIAL, status: 'draft', modules: [], projects: ['developers-workshop-1'], terms: [
+  ['The letter closed. Can I still turn it in?', 'Ask your host. Put new work in the letter that is open now.', { kind: 'help', projects: [] }],
+  ['My work came back. What now?', 'Read the FeedForward from your host, fix it and turn it in again. You do not lose your work.', { kind: 'help', projects: [] }],
+  ['I cannot open an AI helper. What now?', 'Use another AI you are allowed to use, ask your host, or do the step on paper.', { kind: 'help', projects: [] }],
+  ['I do not have my project with me. What now?', 'Work on your posters, your pitch or a module. Write it in your Growth Log.', { kind: 'help' }],
+  ['Can I work with a team?', 'Yes, if your host says so. Share the client and the build. Your Empathy Map, Growth Log and portfolio are your own.', { kind: 'help', projects: [] }],
 ] },
 ];

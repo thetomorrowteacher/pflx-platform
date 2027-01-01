@@ -27,6 +27,9 @@ for (const s of MAP.seasons) for (const p of s.projects) {
   for (const m of p.moduleIds) (projectsOf[m] ||= []).push(p.key);
 }
 
+// Modules the official guide uses in a project that the season template does not list yet.
+for (const [m, p] of [['cs-prompt', 'digital-citizen'], ['pe-portfolio', 'final-reload']]) if (project[p]) { (projectsOf[m] ||= []).includes(p) || projectsOf[m].push(p); project[p].modules = uniq([...project[p].modules, m]); }
+
 /* ---------- portal courses, live first, then drafts ---------- */
 const DIR = 'scripts/modules/courses/', modules = {}, seen = new Map();
 const load = ref => git('ls-tree', '--name-only', ref, DIR).trim().split('\n').filter(f => f.endsWith('.js')).flatMap(f => {
@@ -50,11 +53,7 @@ const row = (scope, term, def, kind, x = {}) => ({ id: `${scope}.${slug(term)}`,
 for (const g of require('./terms.js')) for (const [term, def, x = {}] of g.terms) {
   const mods = x.modules || g.modules || [], projects = x.projects || g.projects || [], src = x.src || g.src;
   for (const p of projects) if (!project[p]) fail(`${term}: no project "${p}" in the season template`);
-  add(row(g.scope, term, def, x.kind || 'term', { aliases: x.aka || [], steps: x.steps || [], examples: x.eg || [], pathways: g.pathways || (mods.some(m => m.startsWith('pe-')) ? ['Professional Entrepreneur'] : []), modules: mods, projects, sources: [src], org: x.org || '', status: x.status || g.status || 'live' }));
-}
-for (const t of MAP.seasons.flatMap(s => s.projects).flatMap(p => p.turnIns.map(t => ({ p, t })))) if (t.t.steps.length) {
-  const steps = t.t.steps.map(s => s.name);
-  add(row('steps', `${t.p.name}: ${t.t.name}`, steps.join(', ') + '.', 'process', { steps, modules: t.p.moduleIds.slice(0, 1), projects: [t.p.key], pathways: ['Professional Entrepreneur'], sources: [{ type: 'map', ref: t.t.id, label: 'Season template' }], status: MAP.status === 'live' ? 'live' : 'draft' }));
+  add(row(g.scope, term, def, x.kind || 'term', { aliases: x.aka || [], steps: x.steps || [], examples: x.eg || [], pathways: g.pathways || (mods.some(m => m.startsWith('pe-')) ? ['Professional Entrepreneur'] : []), modules: mods, projects, sources: [src], org: x.org || '', status: x.status || g.status || 'live', week: x.week || '' }));
 }
 const courses = (ref, status) => { for (const { c, pw } of load(ref)) {
   const live = modules[c.id]?.status === 'live';
@@ -64,7 +63,7 @@ const courses = (ref, status) => { for (const { c, pw } of load(ref)) {
     sources: [{ type: 'module', ref: c.id, label: fam ? 'BrandBuilder' : plain(c.t) }] };
   const scope = fam ? 'pe-brandbuilder' : c.id, put = (...a) => add(row(scope, ...a));
   for (const [, term, def, ask, eg] of c.parts?.i || []) put(term, def, /\?$/.test(term) ? 'question' : 'term', { ...base, ask: plain(ask || ''), examples: (eg || []).map(plain) });
-  if (c.order) { const steps = c.order[1].map(s => plain(s[1])); put(c.order[0], steps.join('. ') + '.', 'process', { ...base, steps }); }
+  if (c.order) { const steps = c.order[1].map(s => plain(s[1])); put(c.order[0], steps.map(x => /[.?!]$/.test(x) ? x : x + '.').join(' '), 'process', { ...base, steps }); }
   for (const [q, ch] of c.spot || []) put(q, ch[0], 'fix', { ...base, choices: ch.map(plain) });
   for (const [q, ch] of c.quiz || []) put(q, ch[0], 'fact', { ...base, choices: ch.map(plain) });
 } };
@@ -78,6 +77,7 @@ for (const r of rows) {
   let id = r.id, n = 2; while (ids.has(id)) id = `${r.id}-${n++}`; r.id = id; ids.add(id);
   r.checkpoints = uniq(r.projects.flatMap(p => project[p].checkpoints)); r.home = r.projects[0] ? project[r.projects[0]].checkpoints[0] : '';
   if (r.kind !== 'fix' && r.kind !== 'fact') (byName[norm(r.term)] ||= []).push(id);
+  if (r.week) { const [s, w] = r.week.split('.'), c = `${s}-c${Math.ceil(w / 2)}`; if (!checkpoint[c]) fail('no week ' + r.week); r.checkpoints = [c]; r.home = c; r.letter = MAP.seasons.find(x => x.key === s).letters[w - 1]; }
   if (!r.def || !r.term) fail('empty term ' + id);
 }
 for (const r of rows) r.see = (byName[norm(r.term)] || []).filter(i => i !== r.id);
