@@ -22,6 +22,10 @@
 - The season banner, Season Portal, loot box, prize packs and home notices use the viewer's own season. Their own cohort's season wins over one open to every cohort. Hosts see every open season.
 - The loot box uses the signed-in player's record. It used `activeSession.playerId`, which sessions did not carry, so it fell back to the first player in the list.
 
+## When a season ends
+
+The season and its five checkpoints close as `completed` the day after the last week. They never go back to `inactive`, because players cannot see inactive checkpoints, and someone returning in the next season may still have work to finish. A checkpoint stays open until the season ends, so its own end date is a deadline, not a lock.
+
 ## Starting a season creates copies
 
 Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later. New ids come from the season, start date and cohort, so the same start cannot be made twice for one cohort. Each turn-in's name begins with its letter, such as `Zeta: ...`, because modules send players to "the Zeta task". Only content is copied: no submissions, completions, rewards, owners or dates.
