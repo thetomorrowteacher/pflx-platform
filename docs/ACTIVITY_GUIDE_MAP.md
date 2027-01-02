@@ -10,7 +10,12 @@
 ## Letters, seasons and dates
 
 - One letter is one checkpoint and lasts two weeks. Five letters make a ten-week season. There are four seasons: Alpha to Epsilon, Zeta to Lambda, Nu to Sigma, and Tau to Omega. Ennis set this on 2 January 2027. It replaced one letter a week, two letters a checkpoint and two seasons.
-- The template holds no dates. The first season suggests the start of any season that is set to open. Seasons 2 to 4 show "Not set yet" until a host picks a date. Cohorts running at the same time share a start date.
+- **Year plan.** `calendar` in `map.json` says when seasons run. Ennis set two things on 2 January 2027: Season 1 starts on the first Sunday in August, and the rotation begins this January with Season 3. `breakWeeks: 3` is Claude's suggestion. Change that one number and every later date moves. Four weeks is the most that fits before the next August, and the page warns if it is longer. Seasons run Sunday to Saturday.
+- This January's run starts on Sunday 24 January 2027 (Ennis, 2 January 2027) and ends on Saturday 3 April. Its checkpoints open 24 January, 7 February, 21 February, 7 March and 21 March.
+- With a three-week break: Season 3, 24 January to 3 April 2027. Season 4, 25 April to 3 July 2027. Season 1, 1 August to 9 October 2027. Season 2, 31 October 2027 to 8 January 2028. Season 3, 30 January to 8 April 2028. Season 4, 30 April to 8 July 2028. Season 1 again from 6 August 2028.
+- The seasons themselves hold no dates. Each one is offered the runs that open its letters, and a host can type another date. Cohorts running at the same time share a start date.
+- **Working defaults, not approved by Ennis yet.** On 24 January everyone starts at Alpha and only Season 1's letters open (`firstRun.opens`). Replays begin with the 25 April run. From then on every run opens all four seasons, August and October included, and a host starts only those that have players. Breaks are three weeks. Each checkpoint has a 200 XC minimum and a 100 XC fine (PR 31).
+- **Replays are not built.** The draft can already start several seasons on one date, one per cohort, but it does not work out which season a player belongs in.
 - Checkpoint keys are `s1-c1` to `s4-c5`, and each one is a single letter. In format v2 `s1-c1` meant Alpha and Beta together. Now it is Alpha. Season and Helm numbers can be built from the keys. Helm must not show them as ASBGV item numbers.
 - Projects have `letters` and turn-ins have `letter`. These replace `weeks` and `week`.
 - **A project across two seasons.** Developer's Workshop 2 covers Sigma (Season 3), then Tau and Chi (Season 4). It appears in both seasons with the same `key` and `part` 1 or 2. Each season makes its own project record, so each part is approved on its own and nothing has to stay open between seasons. Part 1 ends with the Exhibit Plan, and Part 2 starts from it. Both open the same course. Identify a project by season and key, not by key alone.
@@ -20,6 +25,7 @@
 ## Two cohorts at once
 
 - A new cohort can run Season 1 while another runs a later season. It starts at Alpha, on the same day the other cohort's ten weeks begin. A start partway through another cohort's ten weeks is refused.
+- A season cannot be started for PlayerPool. `pflxItemCohortsMatch` shows anything with that tag to every player.
 - A cohort cannot be in two seasons at once. A player who belongs to two cohorts could be, and then sees the season listed first.
 - The season banner, Season Portal, loot box, prize packs and home notices use the viewer's own season. Their own cohort's season wins over one open to every cohort. Hosts see every open season.
 - The loot box uses the signed-in player's record. It used `activeSession.playerId`, which sessions did not carry, so it fell back to the first player in the list.
@@ -53,8 +59,8 @@ Beta (the Alter Ego Brand Board) and the nine turn-ins in Digital Citizen, Pitch
 
 ## Before go-live
 
-1. Turn off the 25 January automatic opening on `season-2027-vision` and its five checkpoints. Three projects have openings of their own (Alter Ego 25 January, BrandBuilder 8 February, SparkLab 22 February), so ask about those too. Otherwise the same cohort has two seasons open together.
-2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today.
+1. Do the live change below. Without it the same cohort has two seasons open together.
+2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today. Change its dates to 24 January and 3 April.
 3. Update or remove **Scaffold 10-Week Program**. `pflxScaffoldProgram` deletes an inactive checkpoint that has no tasks, projects or jobs in its own lists when its name contains a retired letter. The match is on any part of the name, so `eta` also matches Beta and Zeta. Every new checkpoint must also list its tasks in `taskIds`.
 4. Choose a start date in the future. Scheduled openings that are already due fire at once, and an open checkpoint past its end date applies late fines.
 5. Each new record carries its template id (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
@@ -63,6 +69,26 @@ Beta (the Alter Ego Brand Board) and the nine turn-ins in Digital Citizen, Pitch
 8. Put the five course nodes on the Core Pathways map first (portal PR 20, then PR 18): `pe-brandbuilder`, `pe-sparklab`, `pe-developers-workshop`, `pe-feedforward` and `pe-developers-workshop-2`. Then open Core Pathways once in PFLX, so Mission Control sees them. Turn-ins made before that have no Launch button. A node that is still locked for a player opens but cannot be started.
 9. Check that the Canva templates and AI helpers open, and can be copied, for someone outside ASB.
 10. Merge x-live PR 3 at the same time as the template goes live, not before. Until then the fallback season's Gamma checkpoint would show Digital Citizen content.
+
+### The live change for 24 January
+
+Checked by reading only on 2 January 2027. Nothing live has changed. Nine old records open by themselves, each time a host's browser first has PFLX open after 00:00 UTC (7:00 AM in Bangkok) on the day:
+
+| Opens | Record |
+|---|---|
+| 25 January | season `season-2027-vision`, checkpoint `cp-2027-alpha`, project `proj-1786963491771` (The Alter Ego) |
+| 8 February | checkpoint `cp-2027-gamma`, project `proj-1787740348737` (BrandBuilder) |
+| 22 February | checkpoint `cp-2027-delta`, project `proj-1787761718364` (SparkLab) |
+| 8 March | checkpoint `cp-2027-zeta` |
+| 22 March | checkpoint `cp-2027-omega` |
+
+Ennis agreed on 1 January to turn off the season's and checkpoints' openings once the template is ready. The three projects and the program dates were not part of that question, so they need a yes.
+
+- **New template.** Clear the scheduled opening on all nine. They stay hidden with their old dates. Then start Season 1 for Global Digital Intern on 24 January, and do step 2. The season must exist before 00:00 UTC on 24 January.
+- **Fallback, if the template or the release is not ready.** No release is needed. Clear the six openings from 8 February on. Move the rest by a day: the season to 24 January to 3 April, opening 24 January; `cp-2027-alpha` to 24 January to 6 February, opening 24 January; The Alter Ego to open 24 January and be due 6 February; its six tasks to be due 6 February; the program to 24 January to 3 April. That is 16 records. Players then see the old Alpha, which includes the Brand Board that the new plan puts in Beta.
+- **How.** Save a copy of the records first. Edit each one in Mission Control, so it gets a real `updatedAt`. Do not write them by SQL. Saving the season form keeps one schedule entry, so its 11 April closing entry goes.
+- **Then sync every host device.** Open PFLX once on each. A device that still holds the old copy can fire an opening anyway, and its newer timestamp wins the merge. Check again on the morning of 24 January.
+- **Undo.** Put the saved dates and openings back. An opening whose date has passed fires at once. To hide a new season that has started, set the season, its checkpoints and its projects to Inactive; turn-ins are kept.
 
 ## One route for each grade
 

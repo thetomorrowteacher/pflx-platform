@@ -31,6 +31,23 @@
         return running(seasons).map(function (s) { return s.start; }).filter(function (d, i, all) { return d > today && all.indexOf(d) === i; }).sort();
     }
 
+    // Pure: the next `count` season runs of the yearly rotation, from the template's calendar.
+    // opens = the seasons whose letters run then: the first run has its own list, later runs have all four.
+    // Season 1 always starts on the first Sunday in August. Every other season starts on the
+    // first Sunday at least breakWeeks after the one before it. clash marks a run that would
+    // start before the last one ends, which happens when the break is too long for the year.
+    function calendar(template, count) {
+        var c = template.calendar, keys = template.seasons.map(function (s) { return s.key; }), out = [], i = keys.indexOf(c.firstRun.season), start = c.firstRun.start, prev = null;
+        function sunday(iso) { return addDays(iso, (7 - new Date(iso + 'T00:00:00Z').getUTCDay()) % 7); }
+        while (out.length < count) {
+            var s = template.seasons[i], end = addDays(start, s.letters.length * 14 - 1);
+            out.push({ season: s.key, name: s.name, start: start, end: end, opens: !prev && c.firstRun.opens || keys, clash: !!prev && start <= prev });
+            prev = end; i = (i + 1) % keys.length;
+            start = i ? sunday(addDays(end, Math.max(1, c.breakWeeks * 7))) : sunday(start.slice(0, 4) + '-08-01');
+        }
+        return out;
+    }
+
     // Pure: (template, season key, start date or '', live records, today, cohort group) -> the season laid out.
     // overlaps: seasons this cohort would be in twice. beside: other cohorts' seasons on the same ten weeks.
     // offbeat: other cohorts' seasons this start would not line up with.
@@ -146,6 +163,8 @@
         if (!r.start) return 'Pick a start date.';
         if (r.warnings.length) return 'Pick a start date in the future.';
         if (!cohort) return 'Pick who it is for.';
+        // pflxItemCohortsMatch shows anything tagged PlayerPool to every player.
+        if (cohortNames([cohort.id], live.groups || [cohort]).concat(norm(cohort.name)).some(function (c) { return c.replace(/ /g, '') === 'playerpool'; })) return 'Work given to PlayerPool shows to every player. Pick another cohort.';
         if ((live.seasons || []).some(function (s) { return s && s.id === 'season-' + runId(r.season.key, r.start, cohort); })) return 'This season has already been created for this cohort and date.';
         if (r.overlaps.length) return 'This cohort already has a season in these weeks. Settle that one first.';
         if (r.offbeat.length) return 'This date falls inside another cohort’s ten weeks. Pick a shared start, so the weeks line up.';
@@ -153,7 +172,7 @@
         return '';
     }
 
-    if (typeof module !== 'undefined' && module.exports) { module.exports = { plan: plan, build: build, blocker: blocker, sharedStarts: sharedStarts, addDays: addDays }; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports = { plan: plan, build: build, blocker: blocker, sharedStarts: sharedStarts, calendar: calendar, addDays: addDays }; return; }
 
     var loaded = null, seasonKey = '', start = '', own = false, openKey = '', cohortId = '', asking = false, done = '';
     function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -186,6 +205,14 @@
             (cp.turnIns && open ? '<div style="overflow-x:auto;margin-top:16px;"><table class="mc-table"><thead><tr><th>Work</th><th>Turn-in task</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') + '</div>';
     }
 
+    function yearCard(runs) {
+        var c = loaded.calendar, clash = runs.filter(function (x) { return x.clash; })[0];
+        return '<div class="mc-card" id="mc-guide-year"><div class="mc-card-title">Year plan</div><ul style="list-style:none;margin:0;padding:0;display:flex;gap:12px 24px;flex-wrap:wrap;font-size:13px;line-height:1.5;">' +
+            runs.map(function (x) { return '<li><strong>' + esc(x.name) + '</strong>' + muted(day(x.start) + ' to ' + day(x.end)) + muted('Opens ' + (x.opens.length === loaded.seasons.length ? 'all four seasons' : x.opens.map(function (k) { return loaded.seasons.filter(function (s) { return s.key === k; })[0].name; }).join(', ') + ' letters only')) + '</li>'; }).join('') + '</ul>' +
+            '<div style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">Seasons run Sunday to Saturday, and Season 1 starts on the first Sunday in August. Which seasons open together is a working default, not approved yet. ' + esc((c.replaysBuilt ? '' : 'Running seasons side by side for each player is not built yet. ') + 'The ' + c.breakWeeks + '-week break between seasons is ' + (c.breakSuggested ? 'a suggestion.' : 'set.') +
+            (clash ? ' The break is too long: ' + clash.name + ' would start before the last season ends.' : '')) + '</div></div>';
+    }
+
     function effectsCard(r) {
         var li = function (items) { return '<ul style="margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.7;color:rgba(255,255,255,0.7);">' + items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'; };
         var col = function (h, items) { return '<div style="flex:1;min-width:220px;"><div style="font-size:13px;font-weight:700;color:#e0e6ff;">' + h + '</div>' + li(items) + '</div>'; };
@@ -205,16 +232,18 @@
         /* global mcSeasons, mcTasks, mcCheckpoints, mcProjects, mcCohortGroups, mcGetPathwayCatalog, mcSaveData, _mcCloudPulledOnce, mcIsHost, activeSession */
         var live = { seasons: mcSeasons, tasks: mcTasks, checkpoints: mcCheckpoints, projects: mcProjects, groups: mcCohortGroups, pathways: mcGetPathwayCatalog() };
         var today = new Date().toISOString().slice(0, 10), shared = sharedStarts(mcSeasons, today);
-        // Only the first season takes the next shared start by itself. Later seasons wait for a date.
-        if (!own && shared.indexOf(start) === -1) { start = seasonKey === loaded.seasons[0].key ? shared[0] || '' : ''; own = !shared.length; }
+        // The next five runs of the year plan. A season is offered the runs that open its letters.
+        var runs = calendar(loaded, 400).filter(function (x) { return x.start > today; }).slice(0, 5);
+        var starts = runs.filter(function (x) { return x.opens.indexOf(seasonKey) !== -1; }).map(function (x) { return x.start; }).concat(shared).filter(function (d, i, all) { return all.indexOf(d) === i; }).sort();
+        if (!own && starts.indexOf(start) === -1) start = runs.filter(function (x) { return x.opens.indexOf(seasonKey) !== -1; })[0].start;
         var r = plan(loaded, seasonKey, start, live, today, group());
         body.innerHTML = (loaded.status === 'draft' ? '<div class="mc-card" style="border-color:rgba(245,200,66,0.35);font-size:13px;"><strong style="color:#f5c842;">Draft official PFLX template.</strong> Picking a date here saves nothing, and players see no change. ' + esc(loaded.proposed) + ' ' + esc(loaded.otherTracks[0].note) + '</div>' : '') +
             '<div class="mc-card"><div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;"><div role="group" aria-label="Season" style="display:flex;gap:8px;flex-wrap:wrap;">' +
             loaded.seasons.map(function (s) { var on = s.key === seasonKey; return '<button class="mc-btn' + (on ? ' mc-btn-purple' : '') + '" aria-pressed="' + on + '" data-guide-season="' + esc(s.key) + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
-            (shared.length ? '<label style="font-size:12px;color:rgba(255,255,255,0.7);">Season start<select id="mc-guide-shared" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;">' +
-                (own || start ? '' : '<option value="unset" selected>Not set yet</option>') + shared.map(function (d) { return '<option value="' + d + '"' + (!own && d === start ? ' selected' : '') + '>' + day(d) + '</option>'; }).join('') + '<option value=""' + (own ? ' selected' : '') + '>New start date</option></select></label>' : '') +
+            '<label style="font-size:12px;color:rgba(255,255,255,0.7);">Season start<select id="mc-guide-shared" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;">' +
+                starts.map(function (d) { var x = runs.filter(function (y) { return y.start === d; })[0]; return '<option value="' + d + '"' + (!own && d === start ? ' selected' : '') + '>' + esc(day(d) + (x ? ' (' + x.name + ' run)' : '')) + '</option>'; }).join('') + '<option value=""' + (own ? ' selected' : '') + '>New start date</option></select></label>' +
             (own ? '<label style="font-size:12px;color:rgba(255,255,255,0.7);">New start date<input type="date" id="mc-guide-start" value="' + esc(start) + '" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;"></label>' : '') +
-            '<div style="font-size:13px;color:rgba(255,255,255,0.7);flex:1;min-width:180px;">' + (r.start ? 'Ends ' + day(r.end) + '. ' : 'Pick a start date to fill in the calendar. ') + 'One letter is one two-week checkpoint. Cohorts running at the same time share a start date.</div></div></div>' +
+            '<div style="font-size:13px;color:rgba(255,255,255,0.7);flex:1;min-width:180px;">' + (r.start ? 'Ends ' + day(r.end) + '. ' : 'Pick a start date to fill in the calendar. ') + 'One letter is one two-week checkpoint. Cohorts running at the same time share a start date.</div></div></div>' + yearCard(runs) +
             r.checkpoints.map(function (cp) { return checkpointCard(cp); }).join('') + effectsCard(r) + startCard();
         function group() { return mcCohortGroups.filter(function (g) { return g.id === cohortId; })[0] || null; }
         function why() { return mcIsHost() ? blocker(loaded, r, group(), live, _mcCloudPulledOnce) : 'Only a host can start a season.'; }
@@ -240,7 +269,7 @@
         var input = body.querySelector('#mc-guide-start');
         if (input) input.onchange = function () { start = input.value; asking = false; done = ''; again('#mc-guide-start'); };
         var pickShared = body.querySelector('#mc-guide-shared');
-        if (pickShared) pickShared.onchange = function () { start = pickShared.value === 'unset' ? '' : pickShared.value; own = !pickShared.value; asking = false; done = ''; again('#mc-guide-shared'); };
+        if (pickShared) pickShared.onchange = function () { start = pickShared.value; own = !pickShared.value; asking = false; done = ''; again('#mc-guide-shared'); };
         var who = body.querySelector('#mc-guide-cohort');
         who.onchange = function () { cohortId = who.value; asking = false; done = ''; again('#mc-guide-cohort'); };
         [['#mc-guide-start-season', function () { asking = true; done = ''; again('#mc-guide-yes'); }], ['#mc-guide-no', function () { asking = false; again('#mc-guide-start-season'); }], ['#mc-guide-yes', begin]].forEach(function (x) { var b = body.querySelector(x[0]); if (b) b.onclick = x[1]; });
