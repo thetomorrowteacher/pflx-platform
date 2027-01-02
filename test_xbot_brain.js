@@ -6,6 +6,10 @@ const T = brain.terms, mods = new Set(brain.modules.map(m => m.id)), prj = new S
 ok('ids are unique', new Set(T.map(t => t.id)).size === T.length);
 ok('every entry has a term, a meaning, a source and a status', T.every(t => t.term && t.def && t.sources.length && /^(live|draft)$/.test(t.status)));
 ok('links point to real modules, projects, checkpoints and terms', T.every(t => (t.modules || []).every(m => mods.has(m)) && (t.projects || []).every(p => prj.has(p)) && (t.checkpoints || []).every(c => cps.has(c)) && (t.see || []).every(i => T.some(x => x.id === i))));
+const L = brain.checkpoints.map(c => c.letter);
+ok('20 letters, each its own checkpoint, in 4 seasons of 5', new Set(L).size === 20 && new Set(brain.checkpoints.map(c => c.key)).size === 20 && ['s1', 's2', 's3', 's4'].every(s => brain.checkpoints.filter(c => c.season === s).length === 5));
+ok('every project word has its letters', T.filter(t => (t.projects || []).length).every(t => t.letters && t.letter === t.letters[0] && t.letters.every(l => L.includes(l)) && t.letters.length === t.checkpoints.length));
+ok('every letter has 4 or more words', L.every(l => T.filter(t => (t.letters || []).includes(l) && !t.org).length >= 4));
 ok('questions have 2 or more choices, answer first', T.filter(t => t.kind === 'fix' || t.kind === 'fact').every(t => t.choices.length > 1 && t.choices[0] === t.def));
 ok('every module has entries', [...mods].every(m => T.some(t => (t.modules || []).includes(m))));
 const text = JSON.stringify(T);

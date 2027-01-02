@@ -83,15 +83,14 @@
 
   /* ---------- the Brain tab ---------- */
   var ui = { q: '', w: '', open: {} };
-  function letters(c) { return c.letters.join(' and '); }
   function options() {
     var sel = function (v) { return ui.w === v ? ' selected' : ''; }, o = '<option value="">All words</option><option value="pflx"' + sel('pflx') + '>PFLX basics</option>', host = isHost();
-    ['s1', 's2'].forEach(function (s, i) {
+    data.checkpoints.map(function (c) { return c.season; }).filter(function (s, i, a) { return a.indexOf(s) === i; }).forEach(function (s, i) {
       o += '<optgroup label="Season ' + (i + 1) + '">';
       data.checkpoints.filter(function (c) { return c.season === s; }).forEach(function (c) {
         var ps = c.projects.map(function (k) { return data.projects.filter(function (p) { return p.key === k; })[0].name; }).join(' + ');
         // Checkpoint numbers and letters come from the season template. Players see them once it is live.
-        if (host || data.season.status === 'live') o += '<option value="c:' + c.key + '"' + sel('c:' + c.key) + '>Checkpoint ' + c.number + ' (' + esc(letters(c)) + '): ' + esc(ps) + '</option>';
+        if (host || data.season.status === 'live') o += '<option value="c:' + c.key + '"' + sel('c:' + c.key) + '>Checkpoint ' + c.number + ' (' + esc(c.letter) + '): ' + esc(ps) + '</option>';
       });
       if (!host && data.season.status !== 'live') data.projects.filter(function (p) { return p.season === s; }).forEach(function (p) { if (data.terms.some(function (t) { return open_(t) && (t.projects || []).indexOf(p.key) >= 0; })) o += '<option value="p:' + p.key + '"' + sel('p:' + p.key) + '>' + esc(p.name) + '</option>'; });
       o += '</optgroup>';

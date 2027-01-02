@@ -16,16 +16,20 @@ const plain = s => String(s).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').repl
 const norm = s => plain(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const slug = s => norm(s).replace(/'/g, '').split(' ').slice(0, 9).join('-') || 'term';
 const uniq = a => [...new Set(a)];
+const lettersOf = (p, s) => p.letters || p.weeks.map(w => s.letters[w - 1]);
 const fail = m => { console.error('brain: ' + m); process.exit(1); };
 
-/* ---------- season: week -> letter and two-week checkpoint ---------- */
-const project = {}, checkpoint = {}, projectsOf = {};
+/* ---------- season: one letter is one two-week checkpoint ---------- */
+const project = {}, checkpoint = {}, ofLetter = {}, projectsOf = {}, LETTERS = require('./letters.js');
+for (const s of MAP.seasons) s.letters.forEach((letter, i) => { checkpoint[letter] = { key: `${s.key}-c${i + 1}`, season: s.key, number: i + 1, letter, letters: [letter], projects: [] }; });
 for (const s of MAP.seasons) for (const p of s.projects) {
-  const cps = uniq(p.weeks.map(w => `${s.key}-c${Math.ceil(w / 2)}`));
-  project[p.key] = { key: p.key, name: p.name, season: s.key, weeks: p.weeks, letters: p.weeks.map(w => s.letters[w - 1]), checkpoints: cps, modules: p.moduleIds };
-  for (const c of cps) { const n = +c.split('-c')[1]; (checkpoint[c] ||= { key: c, season: s.key, number: n, letters: s.letters.slice(n * 2 - 2, n * 2), projects: [] }).projects.push(p.key); }
-  for (const m of p.moduleIds) (projectsOf[m] ||= []).push(p.key);
+  const letters = lettersOf(p, s);
+  if (!letters.length || letters.some(l => !checkpoint[l])) fail(`project ${p.key} has no letters in the season template`);
+  const old = project[p.key];   // a project can carry on into the next season
+  project[p.key] = old ? { ...old, letters: uniq([...old.letters, ...letters]), modules: uniq([...old.modules, ...(p.moduleIds || [])]) } : { key: p.key, name: p.name.replace(/, Part \d+$/, ''), season: s.key, letters, modules: p.moduleIds || [] };
+  for (const m of p.moduleIds || []) if (!(projectsOf[m] ||= []).includes(p.key)) projectsOf[m].push(p.key);
 }
+for (const p of Object.values(project)) { p.checkpoints = p.letters.map(l => checkpoint[l].key); for (const l of p.letters) { checkpoint[l].projects.push(p.key); (ofLetter[l] ||= []).push(p.key); } }
 
 // Modules the official guide uses in a project that the season template does not list yet.
 for (const [m, p] of [['cs-prompt', 'digital-citizen'], ['pe-portfolio', 'final-reload']]) if (project[p]) { (projectsOf[m] ||= []).includes(p) || projectsOf[m].push(p); project[p].modules = uniq([...project[p].modules, m]); }
@@ -53,7 +57,7 @@ const row = (scope, term, def, kind, x = {}) => ({ id: `${scope}.${slug(term)}`,
 for (const g of require('./terms.js')) for (const [term, def, x = {}] of g.terms) {
   const mods = x.modules || g.modules || [], projects = x.projects || g.projects || [], src = x.src || g.src;
   for (const p of projects) if (!project[p]) fail(`${term}: no project "${p}" in the season template`);
-  add(row(g.scope, term, def, x.kind || 'term', { aliases: x.aka || [], steps: x.steps || [], examples: x.eg || [], pathways: g.pathways || (mods.some(m => m.startsWith('pe-')) ? ['Professional Entrepreneur'] : []), modules: mods, projects, sources: [src], org: x.org || '', status: x.status || g.status || 'live', week: x.week || '' }));
+  add(row(g.scope, term, def, x.kind || 'term', { aliases: x.aka || [], steps: x.steps || [], examples: x.eg || [], pathways: g.pathways || (mods.some(m => m.startsWith('pe-')) ? ['Professional Entrepreneur'] : []), modules: mods, projects, sources: [src], org: x.org || '', status: x.status || g.status || 'live', letter: x.letter || '' }));
 }
 const courses = (ref, status) => { for (const { c, pw } of load(ref)) {
   const live = modules[c.id]?.status === 'live';
@@ -72,18 +76,23 @@ modules['storybuilding-nexus'] = { id: 'storybuilding-nexus', name: 'Storybuildi
 for (const r of DRAFT) courses(r, 'draft');
 
 /* ---------- finish: ids, checkpoints, links between meanings ---------- */
-const ids = new Set(), byName = {};
+const used = new Set(), ids = new Set(), byName = {};
 for (const r of rows) {
   let id = r.id, n = 2; while (ids.has(id)) id = `${r.id}-${n++}`; r.id = id; ids.add(id);
-  r.checkpoints = uniq(r.projects.flatMap(p => project[p].checkpoints)); r.home = r.projects[0] ? project[r.projects[0]].checkpoints[0] : '';
+  const set = r.letter ? [r.letter] : LETTERS[id] || uniq(r.projects.flatMap(p => project[p].letters));
+  if (r.projects.length && !r.letter && !LETTERS[id] && set.length > 1) fail(`${id} needs a line in letters.js (${set.join(', ')})`);
+  if (set.some(l => !checkpoint[l])) fail(`${id}: no such letter ${set}`);
+  used.add(id); r.letters = set; r.letter = set[0] || ''; r.checkpoints = set.map(l => checkpoint[l].key); r.home = r.checkpoints[0] || '';
+  // A word belongs to the projects its letters are in.
+  if (LETTERS[id]) { const at = uniq(set.flatMap(l => ofLetter[l])); r.projects = uniq([...r.projects.filter(p => at.includes(p)), ...at.filter(p => !r.projects.some(q => project[q].letters.some(l => project[p].letters.includes(l))))]); }
   if (r.kind !== 'fix' && r.kind !== 'fact') (byName[norm(r.term)] ||= []).push(id);
-  if (r.week) { const [s, w] = r.week.split('.'), c = `${s}-c${Math.ceil(w / 2)}`; if (!checkpoint[c]) fail('no week ' + r.week); r.checkpoints = [c]; r.home = c; r.letter = MAP.seasons.find(x => x.key === s).letters[w - 1]; }
   if (!r.def || !r.term) fail('empty term ' + id);
 }
+for (const id of Object.keys(LETTERS)) if (!used.has(id)) fail(`letters.js: no word ${id}`);
 for (const r of rows) r.see = (byName[norm(r.term)] || []).filter(i => i !== r.id);
 for (const r of rows) r.modules = r.modules.filter(m => modules[m]);
 const clean = rows.map(r => Object.fromEntries(Object.entries(r).filter(([, v]) => !(v === '' || (Array.isArray(v) && !v.length)))));
-const brain = { format: 'pflx.brain.v1', season: { title: MAP.title, status: MAP.status, source: MAP.format }, checkpoints: Object.values(checkpoint).sort((a, b) => a.key < b.key ? -1 : 1), projects: Object.values(project), modules: Object.values(modules), terms: clean };
+const brain = { format: 'pflx.brain.v1', season: { title: MAP.title, status: MAP.status, source: MAP.format }, checkpoints: Object.values(checkpoint), projects: Object.values(project), modules: Object.values(modules), terms: clean };
 // One term on each line keeps diffs short.
 const text = JSON.stringify({ ...brain, terms: 0 }, null, 1).replace(/"terms": 0\n}$/, () => '"terms": [\n' + clean.map(t => JSON.stringify(t)).join(',\n') + '\n]}\n');
 JSON.parse(text);
@@ -102,4 +111,4 @@ if (md) {
 const by = k => Object.entries(clean.reduce((o, r) => (o[r[k]] = (o[r[k]] || 0) + 1, o), {})).map(e => e.join(' ')).join(', ');
 console.log(`${clean.length} entries, ${Math.round(text.length / 1024)} KB | ${by('kind')} | ${by('status')}`);
 const long = clean.filter(r => r.kind === 'term' && r.def.split(' ').length > 22); if (long.length) console.log('Over 22 words: ' + long.map(r => r.id).join(', '));
-for (const c of brain.checkpoints) console.log(c.key, c.letters.join('+'), clean.filter(r => (r.checkpoints || []).includes(c.key)).length, 'entries,', clean.filter(r => r.home === c.key).length, 'home');
+for (const c of brain.checkpoints) console.log(c.key, c.letter, clean.filter(r => (r.checkpoints || []).includes(c.key)).length, 'entries,', clean.filter(r => r.home === c.key).length, 'home');
