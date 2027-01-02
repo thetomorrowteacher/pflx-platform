@@ -20985,58 +20985,26 @@
             var tid = window.pflxChatEnsureGroupThread('Mission Control — General', members, { open: false });
             try { if (tid && typeof window.pflxChatSystemPost === 'function') window.pflxChatSystemPost(tid, '📡 ' + from + ': ' + message); } catch (e) {}
         }
-        // Discord relay — STUB. Wires to a serverless webhook once a bot token +
-        // channel IDs are provisioned (see HANDOFF action items).
-        // Serverless relay base (same deployment as the AI proxy). The relays
-        // read their webhook/token config from Vercel env vars, so this is LIVE
-        // the moment those env vars are set — no client change needed. If a relay
-        // returns 503 (not configured) it's a harmless no-op.
-        var PFLX_RELAY_BASE = 'https://pflx-pathway-portal.vercel.app';
-        // Integration webhook config lives in the Supabase `pflx_integrations`
-        // row (Discord/Slack webhook URLs). The Console reads it with its own
-        // working Supabase client and posts DIRECTLY to the webhook (Discord +
-        // Slack incoming webhooks accept cross-origin no-cors POSTs), so delivery
-        // works without any Vercel env on the relay. The relay is still called as
-        // a secondary path for when env vars/bot tokens are configured there.
-        window.PFLX_INTEGRATIONS = null;
-        function pflxLoadIntegrations() {
-            try {
-                var sb = window.pflxSupabase && window.pflxSupabase();
-                if (!sb) return;
-                sb.from('app_data').select('data').eq('key', 'pflx_integrations').maybeSingle().then(function (res) {
-                    if (res && res.data && res.data.data) window.PFLX_INTEGRATIONS = res.data.data;
-                }, function () {});
-            } catch (e) {}
+        // Discord + Slack: the server posts for us (edge function pflx-relay). It checks that the
+        // sender is a signed-in host, and keeps the channel addresses to itself.
+        function pflxRelayPost(kind, message, channels, from) {
+            var pass = '', base = window.PFLX_SUPABASE_URL || 'https://hyxiagexyptzvetqjmnj.supabase.co', key = window.PFLX_SUPABASE_ANON || '';
+            try { pass = (JSON.parse(localStorage.getItem('pflx_auth_v1') || 'null') || {}).token || ''; } catch (e) {}
+            var name = kind === 'slack' ? 'Slack' : 'Discord';
+            var failed = function (why) { if (typeof pflxToast === 'function') pflxToast(name + ' did not get this broadcast' + (why ? ': ' + why : ''), 'error'); };
+            if (!pass) { failed('sign in again, then resend'); return; }
+            var headers = { 'content-type': 'application/json' };
+            if (key) { headers.apikey = key; headers.Authorization = 'Bearer ' + key; }
+            fetch(base + '/functions/v1/pflx-relay', { method: 'POST', headers: headers, body: JSON.stringify({ token: pass, kind: kind, channels: channels || [], message: message, from: from || 'PFLX' }) })
+                .then(function (r) { return r.json(); })
+                .then(function (r) {
+                    if (r && r.ok && !r.failed) return;
+                    var e = r && r.error;
+                    failed(e === 'not_set_up' ? 'no channel is connected' : e === 'hosts_only' ? 'only hosts can post' : e === 'invalid_token' ? 'sign in again, then resend' : '');
+                }, function () { failed(); });
         }
-        setTimeout(pflxLoadIntegrations, 3500);
-        setInterval(pflxLoadIntegrations, 10 * 60 * 1000);
-        function _pflxResolveHook(kind, channels) {
-            var cfg = (window.PFLX_INTEGRATIONS && window.PFLX_INTEGRATIONS[kind]) || {};
-            var map = cfg.webhooks || {};
-            var norm = function (s) { return String(s || '').trim().replace(/^#/, '').toLowerCase(); };
-            var byName = {}; Object.keys(map).forEach(function (k) { byName[norm(k)] = map[k]; });
-            var urls = [];
-            (channels || []).forEach(function (c) { var u = byName[norm(c)] || cfg.default; if (u && urls.indexOf(u) < 0) urls.push(u); });
-            if (!urls.length && cfg.default) urls.push(cfg.default);
-            return urls;
-        }
-        function pflxPostToDiscord(message, channels, from) {
-            var body = JSON.stringify({ content: '**' + (from || 'PFLX') + '**: ' + message });
-            // Direct webhook post (no-cors, fire-and-forget) — live via pflx_integrations.
-            _pflxResolveHook('discord', channels).forEach(function (url) {
-                try { fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'content-type': 'application/json' }, body: body }).catch(function () {}); } catch (e) {}
-            });
-            // Secondary: serverless relay (used once its env/bot token is set).
-            try { fetch(PFLX_RELAY_BASE + '/api/pflx-discord', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channels: channels || [], message: message, from: from || 'PFLX' }) }).catch(function () {}); } catch (e) {}
-        }
-        var PFLX_SLACK_CHANNELS_KEY = 'pflx_slack_channels';
-        function pflxPostToSlack(message, channels, from) {
-            var body = JSON.stringify({ text: '*' + (from || 'PFLX') + '*: ' + message });
-            _pflxResolveHook('slack', channels).forEach(function (url) {
-                try { fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'content-type': 'application/json' }, body: body }).catch(function () {}); } catch (e) {}
-            });
-            try { fetch(PFLX_RELAY_BASE + '/api/pflx-slack', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channels: channels || [], message: message, from: from || 'PFLX' }) }).catch(function () {}); } catch (e) {}
-        }
+        function pflxPostToDiscord(message, channels, from) { pflxRelayPost('discord', message, channels, from); }
+        function pflxPostToSlack(message, channels, from) { pflxRelayPost('slack', message, channels, from); }
 
         // ── Project → DarkCampus Channel notification bridge (in-PFLX half) ──
         // A Project is linked to a DarkCampus Project Channel via the shared
