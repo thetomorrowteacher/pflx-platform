@@ -32,6 +32,7 @@
     }
 
     // Pure: the next `count` season runs of the yearly rotation, from the template's calendar.
+    // opens = the seasons whose letters run then: the first run has its own list, later runs have all four.
     // Season 1 always starts on the first Sunday in August. Every other season starts on the
     // first Sunday at least breakWeeks after the one before it. clash marks a run that would
     // start before the last one ends, which happens when the break is too long for the year.
@@ -40,7 +41,7 @@
         function sunday(iso) { return addDays(iso, (7 - new Date(iso + 'T00:00:00Z').getUTCDay()) % 7); }
         while (out.length < count) {
             var s = template.seasons[i], end = addDays(start, s.letters.length * 14 - 1);
-            out.push({ season: s.key, name: s.name, start: start, end: end, sundayStart: sunday(start) === start, clash: !!prev && start <= prev });
+            out.push({ season: s.key, name: s.name, start: start, end: end, opens: !prev && c.firstRun.opens || keys, clash: !!prev && start <= prev });
             prev = end; i = (i + 1) % keys.length;
             start = i ? sunday(addDays(end, Math.max(1, c.breakWeeks * 7))) : sunday(start.slice(0, 4) + '-08-01');
         }
@@ -205,11 +206,11 @@
     }
 
     function yearCard(runs) {
-        var c = loaded.calendar, off = runs.filter(function (x) { return !x.sundayStart; })[0], clash = runs.filter(function (x) { return x.clash; })[0];
+        var c = loaded.calendar, clash = runs.filter(function (x) { return x.clash; })[0];
         return '<div class="mc-card" id="mc-guide-year"><div class="mc-card-title">Year plan</div><ul style="list-style:none;margin:0;padding:0;display:flex;gap:12px 24px;flex-wrap:wrap;font-size:13px;line-height:1.5;">' +
-            runs.map(function (x) { return '<li><strong>' + esc(x.name) + '</strong>' + muted(day(x.start) + ' to ' + day(x.end)) + '</li>'; }).join('') + '</ul>' +
-            '<div style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">Season 1 starts on the first Sunday in August. ' + esc('The ' + c.breakWeeks + '-week break between seasons is ' + (c.breakSuggested ? 'a suggestion.' : 'set.') +
-            (off ? ' ' + off.name + ' starting ' + day(off.start) + ' runs Monday to Sunday; the others run Sunday to Saturday.' : '') + (clash ? ' The break is too long: ' + clash.name + ' would start before the last season ends.' : '')) + '</div></div>';
+            runs.map(function (x) { return '<li><strong>' + esc(x.name) + '</strong>' + muted(day(x.start) + ' to ' + day(x.end)) + muted('Opens ' + (x.opens.length === loaded.seasons.length ? 'all four seasons' : x.opens.map(function (k) { return loaded.seasons.filter(function (s) { return s.key === k; })[0].name; }).join(', ') + ' letters only')) + '</li>'; }).join('') + '</ul>' +
+            '<div style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">Seasons run Sunday to Saturday, and Season 1 starts on the first Sunday in August. Which seasons open together is a working default, not approved yet. ' + esc((c.replaysBuilt ? '' : 'Running seasons side by side for each player is not built yet. ') + 'The ' + c.breakWeeks + '-week break between seasons is ' + (c.breakSuggested ? 'a suggestion.' : 'set.') +
+            (clash ? ' The break is too long: ' + clash.name + ' would start before the last season ends.' : '')) + '</div></div>';
     }
 
     function effectsCard(r) {
@@ -231,16 +232,16 @@
         /* global mcSeasons, mcTasks, mcCheckpoints, mcProjects, mcCohortGroups, mcGetPathwayCatalog, mcSaveData, _mcCloudPulledOnce, mcIsHost, activeSession */
         var live = { seasons: mcSeasons, tasks: mcTasks, checkpoints: mcCheckpoints, projects: mcProjects, groups: mcCohortGroups, pathways: mcGetPathwayCatalog() };
         var today = new Date().toISOString().slice(0, 10), shared = sharedStarts(mcSeasons, today);
-        // The next five runs of the year plan. Every season is offered each of their starts, its own next run first.
+        // The next five runs of the year plan. A season is offered the runs that open its letters.
         var runs = calendar(loaded, 400).filter(function (x) { return x.start > today; }).slice(0, 5);
-        var starts = runs.map(function (x) { return x.start; }).concat(shared).filter(function (d, i, all) { return all.indexOf(d) === i; }).sort();
-        if (!own && starts.indexOf(start) === -1) start = runs.filter(function (x) { return x.season === seasonKey; })[0].start;
+        var starts = runs.filter(function (x) { return x.opens.indexOf(seasonKey) !== -1; }).map(function (x) { return x.start; }).concat(shared).filter(function (d, i, all) { return all.indexOf(d) === i; }).sort();
+        if (!own && starts.indexOf(start) === -1) start = runs.filter(function (x) { return x.opens.indexOf(seasonKey) !== -1; })[0].start;
         var r = plan(loaded, seasonKey, start, live, today, group());
         body.innerHTML = (loaded.status === 'draft' ? '<div class="mc-card" style="border-color:rgba(245,200,66,0.35);font-size:13px;"><strong style="color:#f5c842;">Draft official PFLX template.</strong> Picking a date here saves nothing, and players see no change. ' + esc(loaded.proposed) + ' ' + esc(loaded.otherTracks[0].note) + '</div>' : '') +
             '<div class="mc-card"><div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;"><div role="group" aria-label="Season" style="display:flex;gap:8px;flex-wrap:wrap;">' +
             loaded.seasons.map(function (s) { var on = s.key === seasonKey; return '<button class="mc-btn' + (on ? ' mc-btn-purple' : '') + '" aria-pressed="' + on + '" data-guide-season="' + esc(s.key) + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
             '<label style="font-size:12px;color:rgba(255,255,255,0.7);">Season start<select id="mc-guide-shared" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;">' +
-                starts.map(function (d) { var x = runs.filter(function (y) { return y.start === d; })[0]; return '<option value="' + d + '"' + (!own && d === start ? ' selected' : '') + '>' + esc(day(d) + (x && x.season !== seasonKey ? ', when ' + x.name + ' starts' : '')) + '</option>'; }).join('') + '<option value=""' + (own ? ' selected' : '') + '>New start date</option></select></label>' +
+                starts.map(function (d) { var x = runs.filter(function (y) { return y.start === d; })[0]; return '<option value="' + d + '"' + (!own && d === start ? ' selected' : '') + '>' + esc(day(d) + (x ? ' (' + x.name + ' run)' : '')) + '</option>'; }).join('') + '<option value=""' + (own ? ' selected' : '') + '>New start date</option></select></label>' +
             (own ? '<label style="font-size:12px;color:rgba(255,255,255,0.7);">New start date<input type="date" id="mc-guide-start" value="' + esc(start) + '" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;"></label>' : '') +
             '<div style="font-size:13px;color:rgba(255,255,255,0.7);flex:1;min-width:180px;">' + (r.start ? 'Ends ' + day(r.end) + '. ' : 'Pick a start date to fill in the calendar. ') + 'One letter is one two-week checkpoint. Cohorts running at the same time share a start date.</div></div></div>' + yearCard(runs) +
             r.checkpoints.map(function (cp) { return checkpointCard(cp); }).join('') + effectsCard(r) + startCard();
