@@ -1,30 +1,32 @@
 # PFLX season template
 
-`public/activity-guide/map.json` is the official PFLX season template: which letter, project, module and turn-in belongs to each week of Season 1 and Season 2. Mission Control > Activity Guide lays it over a start date. The page is host-only. Its start button stays off until the template's `status` is `ready`.
+`public/activity-guide/map.json` is the official PFLX season template: which letter, project, module and turn-in belongs to each checkpoint of four seasons. Mission Control > Activity Guide lays it over a start date. The page is host-only. Its start button stays off until the template's `status` is `ready`.
 
 ## Two tracks, kept separate
 
 - **ASBGV Activity Guide.** Stays as it is for the ASBGV classes, with its own numbers (1 to 14) and dates. Its data is `tttps-hub/helm/guide/data.json`.
 - **PFLX template.** Has its own ids, such as `sparklab.t1`. `asbgvGuide` on a turn-in only records which ASBGV item the work came from. It must not be used to run a PFLX season.
 
-## Letters, weeks and dates
+## Letters, seasons and dates
 
-- One letter is one week. Two letters make one two-week checkpoint. A season is ten weeks.
-- The template holds no dates. Week 1 starts on a shared season start: the start of any season that is set to open. A host can set a new one when no other cohort is mid-season.
-- Checkpoint keys are `s1-c1` to `s1-c5` and `s2-c1` to `s2-c5`. Season and Helm numbers can be built from them. Helm must not show them as ASBGV item numbers.
+- One letter is one checkpoint and lasts two weeks. Five letters make a ten-week season. There are four seasons: Alpha to Epsilon, Zeta to Lambda, Nu to Sigma, and Tau to Omega. Ennis set this on 2 January 2027. It replaced one letter a week, two letters a checkpoint and two seasons.
+- The template holds no dates. The first season suggests the start of any season that is set to open. Seasons 2 to 4 show "Not set yet" until a host picks a date. Cohorts running at the same time share a start date.
+- Checkpoint keys are `s1-c1` to `s4-c5`, and each one is a single letter. In format v2 `s1-c1` meant Alpha and Beta together. Now it is Alpha. Season and Helm numbers can be built from the keys. Helm must not show them as ASBGV item numbers.
+- Projects have `letters` and turn-ins have `letter`. These replace `weeks` and `week`.
+- **A project across two seasons.** Developer's Workshop 2 covers Sigma (Season 3), then Tau and Chi (Season 4). It appears in both seasons with the same `key` and `part` 1 or 2. Each season makes its own project record, so each part is approved on its own and nothing has to stay open between seasons. Part 1 ends with the Exhibit Plan, and Part 2 starts from it. Both open the same course. Identify a project by season and key, not by key alone.
 - `Eta`, `Mu`, `Upsilon` and `Phi` are not used, and `Xi` comes after `Chi`, as in the plan.
-- Each week has one turn-in and Omega has two: 21 in all. They are proposals from the draft official guide and wait for Ennis's review. Work from ASBGV items 10 to 13 becomes short retests inside Developer's Workshop 2, with no turn-ins of their own.
+- Each checkpoint has one turn-in, due on its last day, and Omega has two: 21 in all. They are proposals from the draft official guide and wait for Ennis's review. Work from ASBGV items 10 to 13 becomes short retests inside Developer's Workshop 2, Part 2, with no turn-ins of their own.
 
 ## Two cohorts at once
 
-- A new cohort can run Season 1 while another runs Season 2. It starts at Alpha, on the same day the other cohort's ten weeks begin. A start partway through another cohort's ten weeks is refused.
+- A new cohort can run Season 1 while another runs a later season. It starts at Alpha, on the same day the other cohort's ten weeks begin. A start partway through another cohort's ten weeks is refused.
 - A cohort cannot be in two seasons at once. A player who belongs to two cohorts could be, and then sees the season listed first.
 - The season banner, Season Portal, loot box, prize packs and home notices use the viewer's own season. Their own cohort's season wins over one open to every cohort. Hosts see every open season.
 - The loot box uses the signed-in player's record. It used `activeSession.playerId`, which sessions did not carry, so it fell back to the first player in the list.
 
 ## When a season ends
 
-Each checkpoint closes as `completed` the day after its own deadline, and the season the day after its last week. They never go back to `inactive`, because players cannot see inactive checkpoints, and someone returning in the next season may still have work to finish. Unfinished work stays active through the next checkpoint, and then the player's campaign pauses: see [PROGRESS_RULES.md](PROGRESS_RULES.md). Make the two files `ready` together, because without the progress rules a closed checkpoint's work drops off reminders at once.
+Each checkpoint closes as `completed` the day after its own deadline, and the season the day after its last checkpoint ends. They never go back to `inactive`, because players cannot see inactive checkpoints, and someone returning in the next season may still have work to finish. Unfinished work stays active through the next checkpoint, and then the player's campaign pauses: see [PROGRESS_RULES.md](PROGRESS_RULES.md). Make the two files `ready` together, because without the progress rules a closed checkpoint's work drops off reminders at once.
 
 ## Starting a season creates copies
 
@@ -44,6 +46,10 @@ The live BrandBuilder and SparkLab records were written for one class. They send
 - **Moved.** Merging three ideas into one is now Iota work. Self Evaluation is now part of Final Reload in Omega, after Launch Day. The task that sent players to another board for SparkLab is not copied.
 
 Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move their tasks, and attach their rewards (Beta Tester on Zeta, BrandBuilder and Portfolio Developer on Omega) to different work.
+
+## Suggested instructions
+
+Beta (the Alter Ego Brand Board) and the nine turn-ins in Digital Citizen, Pitch Stage, Creator's Showdown and Final Reload have instructions Claude wrote from the draft official guide and the matching Core Pathways courses. Each has `suggested: true` in `wording`. The Activity Guide tab shows them to hosts under "Suggested instructions". Players never see the mark. To change one, edit its `wording` entry, and take `suggested` off once Ennis approves it. After a season is created, edit the task itself in Mission Control.
 
 ## Before go-live
 
@@ -72,7 +78,7 @@ X-Live finds checkpoints by the Greek word in the name (`cpKeyFromName`), and th
 
 - Epsilon, Pi, Rho, Theta, Iota, Kappa, Lambda, Tau, Chi and Xi match nothing.
 - Gamma, Delta and Zeta match, but show the older content (BrandBuilder Phase 1, SparkLab, and Prototype Workshop).
-- A name with two letters matches only one of them.
+- The hidden `cp-2027-*` checkpoints use some of the same names, such as Checkpoint Alpha, so a match by name can find the wrong one.
 
 X-Live should find the checkpoint by the viewer's cohort, season and template key, and read its content from this template. It only reads Mission Control, so no record is at risk. It had no saved checkpoint setups on 1 January 2027.
 

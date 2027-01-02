@@ -11,16 +11,23 @@
     function keyOf(x) { return (x && (x.templateItem || x.helpItem)) || ''; }
     function byId(list, id) { return (id && (list || []).filter(function (x) { return x && x.id === id; })[0]) || null; }
     function checkpointOf(item, checkpoints) { return byId(checkpoints, item.roundId || item.checkpointId); }
-    // Last day a checkpoint's unfinished work stays active: the end of the next two-week checkpoint.
+    // Last day a checkpoint's unfinished work stays active: the end of the next checkpoint. Each one lasts two weeks.
     function carryEnd(cp, rules) { return addDays(cp.endDate, 14 * rules.carryCheckpoints); }
 
     // Turn-ins in campaign order, Season 1 first: [{id, letter, season}].
     function order(map) {
         return map.seasons.reduce(function (out, s) {
             var all = s.projects.reduce(function (a, p) { return a.concat(p.turnIns); }, []);
-            return out.concat(all.map(function (t, i) { return { id: t.id, letter: s.letters[t.week - 1], season: s.name, week: t.week, at: i }; })
-                .sort(function (a, b) { return a.week - b.week || a.at - b.at; }));
+            return out.concat(all.map(function (t, i) { return { id: t.id, letter: t.letter, season: s.name, place: s.letters.indexOf(t.letter), at: i }; })
+                .sort(function (a, b) { return a.place - b.place || a.at - b.at; }));
         }, []);
+    }
+
+    // Two records from the same template item, in the same template season. A project that runs across two
+    // seasons has one record in each, and both are real work. If a season is not known, they count as the same.
+    function sameWork(a, b, checkpoints) {
+        function season(x) { var cp = x.checkpointId ? byId(checkpoints, x.checkpointId) : x; return String((cp && cp.templateItem) || '').split('-')[0]; }
+        return !!keyOf(a) && keyOf(a) === keyOf(b) && (!season(a) || !season(b) || season(a) === season(b));
     }
 
     // Pure: where one player is. tasks = template tasks they can see; stateOf(task) is 'open', 'submitted' or 'approved'.
@@ -85,7 +92,7 @@
             ' Until then you can keep earning X-Coin in ' + rules.sideQuests.slice(0, -1).join(', ') + ' and ' + rules.sideQuests[rules.sideQuests.length - 1] + '.';
     }
 
-    if (typeof module !== 'undefined' && module.exports) { module.exports = { order: order, position: position, locked: locked, countXc: countXc, message: message, carryEnd: carryEnd, keyOf: keyOf }; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports = { order: order, position: position, locked: locked, countXc: countXc, message: message, carryEnd: carryEnd, sameWork: sameWork, keyOf: keyOf }; return; }
 
     /* global mcTasks, mcCheckpoints, mcProjects, mcPlayers, mcIsHost, mcSaveData, _mcCloudPulledOnce, pflxTaskStateForPlayer, pflxPlayerCanSeeItem, pflxPlayerCohorts */
     var rules = null, map = null;
@@ -123,7 +130,7 @@
         // True when an earlier run of this project or checkpoint already paid this player.
         paidBefore: function (rec, pid) {
             if (!ready() || !keyOf(rec)) return false;
-            return mcProjects.concat(mcCheckpoints).some(function (r) { return r && r.id !== rec.id && keyOf(r) === keyOf(rec) && r.completionAwards && r.completionAwards[pid]; });
+            return mcProjects.concat(mcCheckpoints).some(function (r) { return r && r.id !== rec.id && sameWork(r, rec, mcCheckpoints) && r.completionAwards && r.completionAwards[pid]; });
         },
         // True when a missed-deadline fine must not be charged (yet): turned in, still the due day, or still carried.
         skipMissed: function (item, pid) {
