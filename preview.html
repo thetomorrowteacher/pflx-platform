@@ -29612,9 +29612,44 @@
             } catch (e) {}
         })();
 
+        // Player emails live in the private accounts table, not in the shared roster.
+        // A signed-in host gets them filled in here; a player's page keeps nobody else's.
+        var _pflxEmails = null, _pflxEmailsAt = 0, _pflxEmailsBusy = false;
+        function _pflxEmailsApply(all) {
+            [PLAYERS, mcPlayers].forEach(function (list) {
+                (list || []).forEach(function (p) { if (p && _pflxEmails[p.id] && (all || !p.email)) p.email = _pflxEmails[p.id]; });
+            });
+        }
+        function _pflxEmailsForget(me) {
+            var drop = function (p) { if (p && p.email && p.id !== me) { delete p.email; return true; } return false; };
+            [PLAYERS, mcPlayers].forEach(function (list) { (list || []).forEach(drop); });
+            ['pflx_players_local_v1', 'pflx_mc_players'].forEach(function (k) {
+                try {
+                    var saved = JSON.parse(localStorage.getItem(k) || '[]');
+                    if (Array.isArray(saved) && saved.filter(drop).length) localStorage.setItem(k, JSON.stringify(saved));
+                } catch (e) {}
+            });
+        }
+        function pflxSyncEmails() {
+            var me = window.pflxAuth && window.pflxAuth.current();
+            if (!me || !window.pflxDbPass) return;
+            if (_pflxEmails) _pflxEmailsApply(false);
+            if (_pflxEmailsBusy || Date.now() - _pflxEmailsAt < 5 * 60 * 1000) return;
+            _pflxEmailsBusy = true;
+            window.pflxDbPass.get().then(function (session) {
+                if (!session) return;
+                _pflxEmailsAt = Date.now();
+                if (String(me.role || '').toLowerCase() !== 'admin') return _pflxEmailsForget(me.pid);
+                return window.pflxSupabase().rpc('pflx_host_emails').then(function (res) {
+                    if (res && res.data) { _pflxEmails = res.data; _pflxEmailsApply(true); }
+                });
+            }).catch(function (e) { console.warn('[emails]', e); }).then(function () { _pflxEmailsBusy = false; });
+        }
+        window.addEventListener('pflx-roster-updated', pflxSyncEmails);
+
         function _mcApplyCollection(type, items) {
             switch (type) {
-                case 'players': mcPlayers = (typeof _mcMergePlayers === 'function') ? _mcMergePlayers(mcPlayers, items) : items; break;
+                case 'players': mcPlayers = (typeof _mcMergePlayers === 'function') ? _mcMergePlayers(mcPlayers, items) : items; pflxSyncEmails(); break;
                 case 'checkpoints': mcCheckpoints = _mcMergeById(mcCheckpoints, items, 'checkpoints'); break;
                 case 'tasks': mcTasks = _mcMergeTasks(mcTasks, items); break;
                 case 'projects': mcProjects = _mcMergeById(mcProjects, items, 'projects'); break;
@@ -36731,6 +36766,7 @@ function ppRenderCheckpoints(el) {
         }
 
         function mcRenderPlayers() {
+            pflxSyncEmails();
             mcLoadData();
             const tbody = document.getElementById('mc-player-tbody');
             if (!tbody) return;
@@ -36965,6 +37001,7 @@ function ppRenderCheckpoints(el) {
 
         // ── Edit Existing Player ─────────────────────────────────────
         function mcEditPlayer(id) {
+            pflxSyncEmails();
             var p = mcPlayers.find(function(pl) { return pl.id === id; });
             if (!p) return;
             document.getElementById('mc-player-form-title').textContent = 'EDIT PLAYER';
