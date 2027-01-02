@@ -17137,8 +17137,7 @@
                     '#pflx-xl-next{width:100%;}' +
                     '.pflx-xl-roster-btn{background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.2);border-radius:10px;color:#e0e6ff;padding:14px 8px;font-family:"Rajdhani",sans-serif;font-size:14px;font-weight:600;cursor:pointer;text-align:center;transition:background .15s ease,border-color .15s ease;}' +
                     '.pflx-xl-roster-btn:hover{background:rgba(0,212,255,0.14);border-color:rgba(0,212,255,0.4);}' +
-                    '.pflx-xl-empty{text-align:center;font-size:13px;color:rgba(224,230,255,0.5);padding:20px 10px;line-height:1.6;}' +
-                    '.pflx-xl-selected-name{text-align:center;font-family:"Orbitron",sans-serif;font-size:16px;color:var(--cyan,#00d4ff);margin-bottom:18px;letter-spacing:1px;}' +
+                    '.pflx-xl-selected-name{text-align:center;font-family:"Orbitron",sans-serif;font-size:16px;color:var(--cyan,#00d4ff);margin-bottom:18px;letter-spacing:1px;overflow-wrap:anywhere;}' +
                     '.pflx-xl-pin-dots{display:flex;justify-content:center;gap:14px;margin-bottom:22px;}' +
                     '.pflx-xl-pin-dot{width:16px;height:16px;border-radius:50%;border:2px solid rgba(0,212,255,0.4);background:transparent;transition:background .12s ease;}' +
                     '.pflx-xl-pin-dot.filled{background:var(--cyan,#00d4ff);border-color:var(--cyan,#00d4ff);}' +
@@ -17171,26 +17170,6 @@
                 var PFLX_XL_REMEMBER_KEY = 'pflx_xlive_remember_v1';
 
                 // ── Pure, unit-testable helpers (no DOM) ──
-
-                // Filters ANY player array down to the ones actually
-                // eligible for the /xlive door: real player-role accounts,
-                // not soft-deleted/godTier, with a PIN set, whose cohort (or
-                // that cohort's parent org, via v1.136/v1.137's cascade) is
-                // flagged X-Live Mode (only).
-                window.pflxXLiveFilterRoster = function (players) {
-                    try {
-                        return (players || []).filter(function (p) {
-                            if (!p || p.godTier) return false;
-                            if (p.role && p.role !== 'player') return false;
-                            var cohorts = Array.isArray(p.cohorts) ? p.cohorts.slice()
-                                : String(p.cohort || '').split(/[,;]/).map(function (s) { return s.trim(); }).filter(Boolean);
-                            if (!cohorts.length) cohorts = ['PlayerPool'];
-                            return cohorts.some(function (c) {
-                                return typeof hmcCohortIsXLiveOnly === 'function' && hmcCohortIsXLiveOnly(c);
-                            });
-                        });
-                    } catch (e) { return []; }
-                };
 
                 // PIN match — kept as its own function (rather than an
                 // inline ===) so it's independently testable and so a
@@ -17247,6 +17226,7 @@
 
                 var pinBuffer = '';
                 var selectedPlayer = null;
+                var signingIn = false;
 
                 function renderPinDots(root) {
                     var dotsEl = root.querySelector('#pflx-xl-pin-dots');
@@ -17265,6 +17245,7 @@
                     root.querySelector('#pflx-xl-step-roster').style.display = '';
                     root.querySelector('#pflx-xl-step-pin').style.display = 'none';
                     root.querySelector('#pflx-xl-error').textContent = '';
+                    root.querySelector('#pflx-xl-who').focus();
                 }
 
                 function showPinStep(root, player) {
@@ -17276,10 +17257,17 @@
                     root.querySelector('#pflx-xl-selected-name').textContent = player.brand || player.brandName || player.name || 'Player';
                     root.querySelector('#pflx-xl-error').textContent = '';
                     renderPinDots(root);
+                    root.querySelector('.pflx-xl-key').focus();
+                }
+
+                function setSigningIn(root, on) {
+                    signingIn = on;
+                    root.querySelectorAll('#pflx-xl-step-pin button').forEach(function (b) { b.disabled = on; });
                 }
 
                 function attemptLogin(root) {
-                    if (!selectedPlayer) return;
+                    if (!selectedPlayer || signingIn) return;
+                    setSigningIn(root, true);
                     var __buf = pinBuffer, __sel = selectedPlayer;
                     window.pflxAuth.login(__sel.id || __sel.brand, __buf).then(async function (__r) {
                         if (__r && __r.ok) {
@@ -17288,7 +17276,7 @@
                             var __own = (typeof PLAYERS !== 'undefined' ? PLAYERS : []).find(function (p) { return p && p.id === __r.player.id; });
                             selectedPlayer = Object.assign({}, __own || {}, { id: __r.player.id, brand: __r.player.brand, name: __r.player.name || __r.player.brand });
                             __xlOk();
-                        } else __xlBad(__r && __r.error === 'too_many_attempts' ? 'Too many tries — wait 15 minutes.' : __r && __r.error === 'offline' ? 'Can\'t reach PFLX. Check your connection.' : 'Name or PIN not recognized. Try again.');
+                        } else __xlBad(__r && __r.error === 'too_many_attempts' ? 'Too many tries — wait 15 minutes.' : __r && __r.error === 'offline' ? 'Can\'t reach PFLX. Check your connection.' : 'Name, email or PIN not recognized. Try again.');
                     });
                     return;
                     function __xlOk() {
@@ -17304,6 +17292,8 @@
                         setTimeout(function () { window.location.href = url; }, 500);
                     }
                     function __xlBad(msg) {
+                        setSigningIn(root, false);
+                        root.querySelector('.pflx-xl-key').focus();
                         pinBuffer = '';
                         renderPinDots(root);
                         var dotsEl = root.querySelector('#pflx-xl-pin-dots');
@@ -17348,7 +17338,7 @@
                     var who = root.querySelector('#pflx-xl-who');
                     var goPin = function () { var v = who.value.trim(); if (v) showPinStep(root, { brand: v }); else who.focus(); };
                     root.querySelector('#pflx-xl-next').addEventListener('click', goPin);
-                    who.addEventListener('keydown', function (e) { if (e.key === 'Enter') goPin(); });
+                    who.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); goPin(); } });
 
                     // Keypad
                     var keypad = root.querySelector('#pflx-xl-keypad');
@@ -17375,6 +17365,15 @@
                             });
                         }
                         keypad.appendChild(key);
+                    });
+
+                    // The same keypad from a keyboard.
+                    root.addEventListener('keydown', function (e) {
+                        if (signingIn || e.ctrlKey || e.metaKey || e.altKey || !selectedPlayer) return;
+                        var at = /^[0-9]$/.test(e.key) ? e.key : e.key === 'Backspace' ? '⌫' : '';
+                        if (!at) return;
+                        e.preventDefault();
+                        Array.prototype.find.call(keypad.children, function (b) { return b.textContent === at; }).click();
                     });
 
                     root.querySelector('#pflx-xl-not-you').addEventListener('click', function () {
@@ -17641,11 +17640,13 @@
             // dropdown does substring filtering for free as the player
             // types. We also keep the imported-brand-select (still a
             // <select>) populated for the claim flow.
+            // Signed out, no names are offered, even ones this device remembers.
+            var known = window.pflxAuth && window.pflxAuth.current() ? PLAYERS : [];
             try {
                 var dl = document.getElementById('brand-datalist');
                 if (dl) {
                     dl.innerHTML = '';
-                    PLAYERS.filter(function (p) { return p && p.brand; })
+                    known.filter(function (p) { return p && p.brand; })
                         .sort(function (a, b) { return a.brand.localeCompare(b.brand); })
                         .forEach(function (p) {
                             var opt = document.createElement('option');
@@ -17660,7 +17661,7 @@
                 var imp = document.getElementById('imported-brand-select');
                 if (imp && imp.tagName === 'SELECT') {
                     imp.innerHTML = '<option value="">Select your brand name...</option>';
-                    PLAYERS.filter(function (p) { return p && p.brand; })
+                    known.filter(function (p) { return p && p.brand; })
                         .sort(function (a, b) { return a.brand.localeCompare(b.brand); })
                         .forEach(function (p) {
                             var opt = document.createElement('option');
@@ -22867,6 +22868,7 @@
                     if (wrap) wrap.appendChild(box); else return;
                     function claimedBrands() {
                         try {
+                            if (!(window.pflxAuth && window.pflxAuth.current())) return [];
                             return (typeof PLAYERS !== 'undefined' ? PLAYERS : [])
                                 .filter(function (p) { return p && p.brand && p.claimed; })
                                 .map(function (p) { return String(p.brand); })
