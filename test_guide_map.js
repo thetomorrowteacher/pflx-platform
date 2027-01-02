@@ -60,6 +60,8 @@ ok(plan(map, 's1', '2027-01-25', { ...now, groups }, '2027-01-01', groups[0]).ov
   const named = { ClientCall: 'clientcall', ThinkTable: 'thinktable', ProtoDev: 'protodev', 'Nexus Studio': 'nexus', 'FeedForward file': 'feedforward', 'Empathy Map template': 'empathy', 'Client Profile template': 'profile', 'Nexus Narratives': 'narratives', 'Ideation Development Form': 'form', 'SparkLab game': 'sparklab', 'Daily Growth Log for': 'growthlog' };
   const missing = Object.entries(map.wording).flatMap(([k, w]) => Object.entries(named).filter(([n, l]) => w.steps.some(s => s.includes(n)) && !w.links.includes(l)).map(([n]) => k + ' ' + n));
   ok(!missing.length && its.every(t => t.links.length && t.links.every(l => l.label && /^https:\/\//.test(l.url))), 'every tool a step names has its link, and every BrandBuilder task has one ' + missing);
+  const sug = tasks.filter(t => (map.wording[t.templateItem] || {}).suggested), want = ['digital-citizen', 'pitch-stage', 'creators-showdown', 'final-reload'];
+  ok(sug.length === 9 && guide.filter(g => want.includes(g.id.split('.')[0])).length === 9 && sug.every(t => /^1\. /m.test(t.description) && /TURN IN ON THIS PAGE/.test(t.description) && t.submitInstructions && !/suggest|claude|classroom|20\d\d/i.test(JSON.stringify([t.title, t.description]))) && made.flatMap(x => x.projects).filter(p => want.includes(p.templateItem)).every(p => p.description), 'Digital Citizen, Pitch Stage, Showdown and Final Reload turn-ins have steps, and players never see the Suggested mark');
   const race = tasks.find(t => t.templateItem === 'brandbuilder-1.t1');
   ok(/TURN IN ON THIS PAGE/.test(race.description) && /time PFLX saves/.test(race.description) && race.allowFileUpload && race.allowLinkSubmit && its.filter(t => t.templateItem).every(t => /TURN IN ON THIS PAGE/.test(t.description) && t.submitInstructions), 'every BrandBuilder turn-in is handed in on its own page, and the race goes by the PFLX time');
   ok(made.every(x => [...x.projects, ...x.checkpoints].every(p => p.skipCompletionApproval === false)), 'a host approves finished projects and checkpoints, even when the old project skipped it');
@@ -117,6 +119,9 @@ const src = fs.readFileSync(__dirname + '/preview.html', 'utf8');
     ok(/30 Aug 2027 to 12 Sept? 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()) && await p.evaluate(() => document.activeElement.id) === 'mc-guide-start', w + ': a new start date moves every checkpoint, keeps focus');
     ok(await p.getByRole('button', { name: 'Start this season' }).isDisabled(), w + ': start button is off in the draft');
     await p.getByRole('button', { name: 'Season 2' }).click(); await p.locator('#mc-guide-start').fill(''); await p.locator('#mc-guide-start').dispatchEvent('change');
+    await p.locator('[data-guide-toggle="s2-c5"]').click(); await p.locator('[data-guide-suggested="creators-showdown.t2"] summary').click();
+    ok(await p.locator('[data-guide-suggested]').count() === 3 && await p.getByText('Do the launch check.').isVisible() && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': a host can read the suggested instructions, marked as suggested');
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/suggested-${w}.png`, fullPage: true });
     await p.locator('[data-guide-toggle="s2-c2"]').click();
     ok(/weeks 3 and 4/.test(await p.locator('[data-guide-checkpoint="s2-c2"]').innerText()) && await p.locator('.mc-table tbody tr').count() === 2, w + ': Season 2 with no date, Pi + Rho shows its two turn-ins');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': no sideways page scroll');

@@ -165,6 +165,8 @@
     function guideRow(g, letter) {
         var steps = !g.steps.length ? '' : '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;color:var(--cyan);">' + g.steps.length + ' steps</summary><ol style="margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.7;">' +
             g.steps.map(function (x) { return '<li>' + esc(x.name) + '</li>'; }).join('') + '</ol></details>';
+        var w = loaded.wording[g.id];
+        if (w && w.suggested) steps += '<details style="margin-top:6px;" data-guide-suggested="' + esc(g.id) + '"><summary style="cursor:pointer;font-size:12px;color:var(--cyan);">Suggested instructions</summary><div style="margin-top:6px;font-size:12px;line-height:1.7;white-space:pre-line;">' + esc(ownWords(w, loaded.links).description) + '</div></details>';
         return '<tr><td style="white-space:nowrap;">' + esc(letter) + '</td><td style="min-width:190px;"><strong>' + esc(g.name) + '</strong>' +
             (g.asbgvGuide.length ? muted((g.phase ? g.phase + ' · ' : '') + 'from ASBGV item' + (g.asbgvGuide.length > 1 ? 's ' : ' ') + g.asbgvGuide.join(' and ')) : '') + steps +
             '</td>' +
