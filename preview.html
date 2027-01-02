@@ -8874,10 +8874,8 @@
                                     Projects     → multi-task work under a checkpoint
                                     Tasks        → individual assignments
                                     Job Board    → open roles players can claim
-                                    Proposals    → reverse-task. Players propose
-                                                   new projects or new Pathways
-                                                   modules; queued into Approvals
-                                                   for host review.
+                                    Project X    → projects players made, waiting
+                                                   for a host or already live.
                                   Startup Studios and Sessions were removed
                                   from the sidebar per host request — they
                                   live elsewhere (Studios is reachable from
@@ -8924,12 +8922,12 @@
                                 <button class="mc-nav-btn" data-mc="jobboard" onclick="mcNav('jobboard')">
                                     <span class="mc-icon">&#x1F4BC;</span> Job Board
                                 </button>
-                                <!-- Pitches renamed to Proposals. Underlying
+                                <!-- Pitches, then Proposals, now Project X. Underlying
                                      data key + render function still use
                                      "pitches" for back-compat; only the UI
                                      label changes here. -->
                                 <button class="mc-nav-btn" data-mc="pitches" onclick="mcNav('pitches')">
-                                    <span class="mc-icon">&#x1F4A1;</span> Proposals
+                                    <span class="mc-icon">&#x1F680;</span> Project X
                                 </button>
                                 <!-- PATCH PLATFORM v264 -- the ONE connected marketplace (platform + game + session upgrades, taxes & fines). Opens in X-Coin. -->
                                 <button class="mc-nav-btn" data-mc="marketplace" onclick="if(typeof pflxOpenMarket==='function'){pflxOpenMarket('xcoin',{tab:'all'});}">
@@ -11568,15 +11566,11 @@
                                  compatibility; only the UI label changed.
                             -->
                             <div class="mc-panel" id="mc-panel-pitches">
-                                <h1 class="mc-page-title">&#x1F4A1; Proposals</h1>
-                                <p class="mc-page-desc">Review player-submitted proposals — new projects to add to a checkpoint, or new modules/nodes to add to a Pathway. Approve to push into the work queue.</p>
-                                <div class="mc-subtabs" id="mc-pitch-tabs">
-                                    <button class="mc-subtab active" data-mc-pitch="pending" onclick="mcPitchTab('pending')">Pending Review</button>
-                                    <button class="mc-subtab" data-mc-pitch="returned" onclick="mcPitchTab('returned')">Returned</button>
-                                    <button class="mc-subtab" data-mc-pitch="approved" onclick="mcPitchTab('approved')">Approved</button>
-                                    <button class="mc-subtab" data-mc-pitch="rejected" onclick="mcPitchTab('rejected')">Rejected</button>
-                                    <button class="mc-subtab" data-mc-pitch="all" onclick="mcPitchTab('all')">All</button>
-                                </div>
+                                <h1 class="mc-page-title">&#x1F680; Project X</h1>
+                                <p class="mc-page-desc">Projects your players made. Approve one and it appears on the Core Pathways map and in Mission Control.</p>
+                                <!-- Drawn by public/project-x/project-x.js. The list under it shows older
+                                     proposals only, and is empty when there are none. -->
+                                <div id="px-panel" style="margin-bottom:20px;"></div>
                                 <div id="mc-pitches-list" style="display:flex;flex-direction:column;gap:14px;"></div>
                             </div>
 
@@ -12007,6 +12001,7 @@
                                     <button class="mc-subtab" data-mc-approval="approved" onclick="mcApprovalTab('approved')">Approved</button>
                                     <button class="mc-subtab" data-mc-approval="rejected" onclick="mcApprovalTab('rejected')">Rejected</button>
                                 </div>
+                                <div id="px-approvals"></div>
                                 <div class="mc-stat-grid" id="mc-approval-stats"></div>
                                 <div id="mc-approvals-list" style="display:flex;flex-direction:column;gap:12px;"></div>
                             </div>
@@ -25760,6 +25755,7 @@
             } catch (e) {}
 
             // Sort newest-first
+            try { items = items.concat(window.pflxProjectX.homeItems()); } catch (e) {} // player projects waiting for a host
             items.sort(function (a, b) {
                 return new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0);
             });
@@ -25779,7 +25775,7 @@
             // approve/deny them together, or approve everything at once. There
             // is no ordering rule anywhere: every pending item stands alone and
             // can be resolved in any order.
-            var selectable = items.filter(function (it) { return it.kind !== 'trade'; }).length;
+            var selectable = items.filter(function (it) { return it.kind !== 'trade' && it.kind !== 'projectx'; }).length;
             var toolbar = selectable > 0
                 ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;margin-bottom:10px;background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.2);border-radius:8px;">' +
                     '<button onclick="homeApprovalSelectAll(true)" style="padding:5px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.7);border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:0.05em;">SELECT ALL</button>' +
@@ -25795,7 +25791,7 @@
 
             // Render up to 10 — full list lives in MC Approvals tab
             listEl.innerHTML = toolbar + items.slice(0, 10).map(function (it) {
-                var icon = it.kind === 'reward' ? '🎯' : it.kind === 'coinsub' ? '🏅' : it.kind === 'trade' ? '🔁' : it.kind === 'arena' ? '🎮' : '📋';
+                var icon = it.kind === 'reward' ? '🎯' : it.kind === 'coinsub' ? '🏅' : it.kind === 'trade' ? '🔁' : it.kind === 'arena' ? '🎮' : it.kind === 'projectx' ? '🚀' : '📋';
                 var color = it.kind === 'reward' ? '#a78bfa' : it.kind === 'coinsub' ? '#f5c842' : it.kind === 'trade' ? '#3b82f6' : it.kind === 'arena' ? '#ec4899' : '#00d4ff';
                 var dataKind = it.kind;
                 var dataId = String(it.id || '').replace(/'/g, '');
@@ -25806,7 +25802,7 @@
                 var fileHtml = it.file
                     ? '<span style="font-size:12px;color:#a78bfa;margin-right:8px;">📎 ' + escapeHtml(it.file) + '</span>'
                     : '';
-                var checkbox = it.kind !== 'trade'
+                var checkbox = it.kind !== 'trade' && it.kind !== 'projectx'
                     ? '<input type="checkbox" data-appr="' + selKey + '" onchange="homeApprovalToggle(this)" onclick="event.stopPropagation()" style="width:16px;height:16px;accent-color:#22c55e;cursor:pointer;flex-shrink:0;margin-top:2px;">'
                     : '';
                 return '<div style="padding:12px 14px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid ' + color + '33;">' +
@@ -25824,6 +25820,8 @@
                         ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
                             '<button onclick="try{navigateTo(\'xcoin\')}catch(e){}" style="padding:7px 14px;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.45);color:#6cb2ff;border-radius:6px;font-family:\'Share Tech Mono\',monospace;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;">⇲ REVIEW IN X-COIN</button>' +
                           '</div>'
+                        : it.kind === 'projectx'
+                        ? '<button onclick="pflxProjectX.review(\'' + escapeHtml(dataId) + '\')" style="min-height:44px;padding:8px 18px;background:rgba(245,200,66,0.16);border:1px solid rgba(245,200,66,0.55);color:#f5c842;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;">Review</button>'
                         : '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
                             '<button onclick="pflxHomeResolve(\'approve\',\'' + dataKind + '\',\'' + escapeHtml(dataId) + '\')" style="padding:7px 14px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;border-radius:6px;font-family:\'Share Tech Mono\',monospace;font-size:12px;font-weight:800;letter-spacing:0.06em;cursor:pointer;">✓ APPROVE</button>' +
                             '<button onclick="pflxHomeResolve(\'deny\',\'' + dataKind + '\',\'' + escapeHtml(dataId) + '\')" style="padding:7px 14px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.4);color:#ef4444;border-radius:6px;font-family:\'Share Tech Mono\',monospace;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;">✗ DENY</button>' +
@@ -25853,6 +25851,7 @@
         window.pflxOpenApprovalSource = function (kind, id) {
             try {
                 if (kind === 'trade') { try { navigateTo('xcoin'); } catch (e) {} return; }
+                if (kind === 'projectx') { window.pflxProjectX.review(id); return; }
                 if (typeof navigateTo === 'function') navigateTo('mission-control');
                 if (kind === 'task' || kind === 'tasksub') {
                     var tid = String(id).split('::')[0];
@@ -27582,7 +27581,6 @@
         let mcTaskFilter = 'all';
         let mcBadgeFilter = 'all';
         let mcJobFilter = 'open';
-        let mcPitchFilter = 'pending';
         let mcApprovalFilter = 'pending';
         let mcSessionFilter = 'active';
         let mcSessionEditIndex = -1;
@@ -35060,6 +35058,7 @@ function ppRenderCheckpoints(el) {
                     ? ''
                     : '<div style="font-family:\'Rajdhani\',sans-serif;font-size:22px;font-weight:900;color:#e0e6ff;">🎬 ' + escapeHtml(proj.name || proj.title || 'Project') + '</div>') +
                 (proj.description ? '<div style="font-size:13px;color:rgba(255,255,255,0.65);margin-top:' + (projBanner ? '0' : '6px') + ';line-height:1.6;">' + pflxLinkify(proj.description) + '</div>' : '') +
+                (window.pflxProjectX ? window.pflxProjectX.detail(proj) : '') +
                 (typeof mcGoogleAttachmentsHtml === 'function' ? mcGoogleAttachmentsHtml(proj, 'project', false) : '') +
                 // PROGRESS hero panel — parity with the MC Project card hero
                 // treatment (July 2 2026): SVG ring + dynamic accent color.
@@ -43115,7 +43114,11 @@ function ppRenderCheckpoints(el) {
                 coopPlayers: existing ? (existing.coopPlayers || []) : []
             };
 
-            if (mcProjectEditIndex >= 0) { mcProjects[mcProjectEditIndex] = obj; }
+            if (mcProjectEditIndex >= 0) {
+                var _pxOld = mcProjects[mcProjectEditIndex] || {}; // a Project X project stays tied to its player and its map stop
+                ((window.pflxProjectX && window.pflxProjectX.keep) || []).forEach(function (k) { if (_pxOld[k] !== undefined && obj[k] === undefined) obj[k] = _pxOld[k]; });
+                mcProjects[mcProjectEditIndex] = obj;
+            }
             else { mcProjects.push(obj); }
             mcSaveData('projects');
 
@@ -46356,7 +46359,11 @@ function ppRenderCheckpoints(el) {
                 coopPlayers: mcProjectEditIndex >= 0 && mcProjects[mcProjectEditIndex] ? (mcProjects[mcProjectEditIndex].coopPlayers || []) : []
             };
 
-            if (mcProjectEditIndex >= 0) { mcProjects[mcProjectEditIndex] = obj; }
+            if (mcProjectEditIndex >= 0) {
+                var _pxOld = mcProjects[mcProjectEditIndex] || {}; // a Project X project stays tied to its player and its map stop
+                ((window.pflxProjectX && window.pflxProjectX.keep) || []).forEach(function (k) { if (_pxOld[k] !== undefined && obj[k] === undefined) obj[k] = _pxOld[k]; });
+                mcProjects[mcProjectEditIndex] = obj;
+            }
             else { mcProjects.push(obj); }
             mcSaveData('projects');
 
@@ -50883,23 +50890,14 @@ function ppRenderCheckpoints(el) {
         }
 
         // ── Pitches ──────────────────────────────────────────────────
-        function mcPitchTab(filter) {
-            mcPitchFilter = filter;
-            document.querySelectorAll('#mc-pitch-tabs .mc-subtab').forEach(function(b) { b.classList.remove('active'); });
-            var btn = document.querySelector('[data-mc-pitch="' + filter + '"]');
-            if (btn) btn.classList.add('active');
-            mcRenderPitches();
-        }
-
         function mcRenderPitches() {
             mcLoadData();
+            try { window.pflxProjectX.panel(); } catch (e) {}
             var list = document.getElementById('mc-pitches-list');
             if (!list) return;
-            var filtered = mcPitches.filter(function(p) {
-                return mcPitchFilter === 'all' || p.status === mcPitchFilter;
-            });
+            var filtered = mcPitches.slice();
 
-            list.innerHTML = filtered.length === 0 ? '<div style="color:rgba(255,255,255,0.25);font-size:13px;">No proposals here yet. Players submit them from the 💡 PROPOSE button on Home Base.</div>' :
+            list.innerHTML = filtered.length === 0 ? '' :
                 filtered.map(function(p) {
                     var i = mcPitches.indexOf(p);   // act on the REAL index, not the filtered one
                     var sc = p.status === 'pending' ? { text:'#f5c842', label:'PENDING' }
@@ -51146,124 +51144,7 @@ function ppRenderCheckpoints(el) {
         }
         window.mcMarkApplicationPaid = mcMarkApplicationPaid;
 
-        // ── Player-side: Propose modal + My Proposals status list ──
-        var PFLX_PATHWAY_OPTIONS = [
-            ['professional-entrepreneur', 'Professional Entrepreneur'], ['content-creator', 'Content Creator'],
-            ['digital-artist', 'Digital Artist'], ['3d-modeler', '3D Modeler'],
-            ['cs-ai-specialist', 'CS/AI Specialist'], ['sound-designer', 'Sound Designer'],
-            ['game-designer', 'Game Designer'], ['industrial-designer', 'Industrial Designer']
-        ];
-        var _pflxProposeEditId = null;
-        function pflxOpenProposeModal() {
-            try { mcLoadData(); } catch (e) {}
-            var old = document.getElementById('pflx-propose-modal');
-            if (old) old.remove();
-            _pflxProposeEditId = null;
-            var s = window.activeSession || {};
-            var cpOpts = '<option value="">— None / host decides —</option>';
-            try { (mcCheckpoints || []).forEach(function (c) { cpOpts += '<option value="' + escapeHtml(c.id || '') + '">' + escapeHtml(c.name || c.title || c.id || '') + '</option>'; }); } catch (e) {}
-            var pwOpts = PFLX_PATHWAY_OPTIONS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
-            var overlay = document.createElement('div');
-            overlay.id = 'pflx-propose-modal';
-            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:100000;backdrop-filter:blur(8px);overflow-y:auto;';
-            overlay.innerHTML =
-                '<div style="background:linear-gradient(180deg,#12121c,#0a0a14);border:1px solid rgba(245,200,66,0.35);border-radius:18px;padding:26px;max-width:560px;width:92%;max-height:88vh;overflow-y:auto;box-shadow:0 24px 80px rgba(0,0,0,0.6);">' +
-                    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">' +
-                        '<span style="font-size:24px;">💡</span>' +
-                        '<h2 style="color:#f5c842;margin:0;font-size:18px;font-family:\'Orbitron\',sans-serif;letter-spacing:0.1em;">PROPOSE</h2>' +
-                        '<button onclick="document.getElementById(\'pflx-propose-modal\').remove()" style="margin-left:auto;background:none;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.5);border-radius:6px;width:28px;height:28px;cursor:pointer;">✕</button></div>' +
-                    '<p style="color:rgba(255,255,255,0.5);font-size:12px;margin:0 0 16px;font-family:\'Jura\',sans-serif;">Pitch a new project — or a new node for a Core Pathway. Your host reviews it; approved Pathway nodes go live on the map and pay you residual XC whenever another player completes them.</p>' +
-                    '<label style="display:block;font-size:12px;color:#8a92b0;margin:10px 0 4px;">I\'M PROPOSING A…</label>' +
-                    '<select id="pp-type" onchange="document.getElementById(\'pp-target-cp\').style.display=this.value===\'project\'?\'block\':\'none\';document.getElementById(\'pp-target-pw\').style.display=this.value===\'project\'?\'none\':\'block\';" style="width:100%;background:rgba(10,18,40,0.8);border:1px solid rgba(245,200,66,0.2);color:#e0e6ff;padding:9px 10px;border-radius:8px;font-size:13px;">' +
-                        '<option value="project">New Project (Mission Control)</option>' +
-                        '<option value="pathway-node">New Node / Module (Core Pathways)</option></select>' +
-                    '<label style="display:block;font-size:12px;color:#8a92b0;margin:10px 0 4px;">TITLE</label>' +
-                    '<input id="pp-title" type="text" placeholder="What are you proposing?" style="width:100%;background:rgba(10,18,40,0.8);border:1px solid rgba(255,255,255,0.1);color:#e0e6ff;padding:9px 10px;border-radius:8px;font-size:13px;box-sizing:border-box;">' +
-                    '<label style="display:block;font-size:12px;color:#8a92b0;margin:10px 0 4px;">DESCRIPTION — what is it, why does it matter, what will players learn or build?</label>' +
-                    (function () { try { return PFLX_AI_ASSIST.toolbarHtml('pp-title', 'pp-desc'); } catch (e) { return ''; } })() +
-                    '<textarea id="pp-desc" rows="4" spellcheck="true" style="width:100%;background:rgba(10,18,40,0.8);border:1px solid rgba(255,255,255,0.1);color:#e0e6ff;padding:9px 10px;border-radius:8px;font-size:13px;box-sizing:border-box;font-family:\'Jura\',sans-serif;"></textarea>' +
-                    '<div id="pp-target-cp"><label style="display:block;font-size:12px;color:#8a92b0;margin:10px 0 4px;">TARGET CHECKPOINT</label>' +
-                        '<select id="pp-checkpoint" style="width:100%;background:rgba(10,18,40,0.8);border:1px solid rgba(255,255,255,0.1);color:#e0e6ff;padding:9px 10px;border-radius:8px;font-size:13px;">' + cpOpts + '</select></div>' +
-                    '<div id="pp-target-pw" style="display:none;"><label style="display:block;font-size:12px;color:#8a92b0;margin:10px 0 4px;">TARGET PATHWAY</label>' +
-                        '<select id="pp-pathway" style="width:100%;background:rgba(10,18,40,0.8);border:1px solid rgba(255,255,255,0.1);color:#e0e6ff;padding:9px 10px;border-radius:8px;font-size:13px;">' + pwOpts + '</select></div>' +
-                    '<label style="display:block;font-size:12px;color:#8a92b0;margin:10px 0 4px;">SUGGESTED XC REWARD (host sets the final value)</label>' +
-                    '<input id="pp-xc" type="number" min="0" step="10" placeholder="0" style="width:140px;background:rgba(10,18,40,0.8);border:1px solid rgba(245,200,66,0.2);color:#f5c842;padding:9px 10px;border-radius:8px;font-size:13px;">' +
-                    '<button onclick="pflxSubmitProposal()" id="pp-submit" style="display:block;width:100%;margin-top:16px;padding:12px;background:linear-gradient(135deg,rgba(245,200,66,0.25),rgba(0,240,255,0.15));border:1px solid rgba(245,200,66,0.4);border-radius:10px;color:#f5c842;font-family:\'Orbitron\',sans-serif;font-size:12px;font-weight:800;letter-spacing:0.12em;cursor:pointer;">SUBMIT PROPOSAL</button>' +
-                    '<div id="pp-mine" style="margin-top:20px;"></div>' +
-                '</div>';
-            overlay.onclick = function (ev) { if (ev.target === overlay) overlay.remove(); };
-            document.body.appendChild(overlay);
-            pflxRenderMyProposals();
-        }
-        window.pflxOpenProposeModal = pflxOpenProposeModal;
-
-        function pflxSubmitProposal() {
-            var s = window.activeSession || {};
-            var title = (document.getElementById('pp-title').value || '').trim();
-            var desc = (document.getElementById('pp-desc').value || '').trim();
-            if (!title) { alert('Give your proposal a title.'); return; }
-            if (desc.length < 20) { alert('Add a little more detail — at least a sentence or two so your host can evaluate it.'); return; }
-            try { mcLoadData(); } catch (e) {}
-            var type = document.getElementById('pp-type').value;
-            var existing = _pflxProposeEditId ? mcPitches.find(function (x) { return x.id === _pflxProposeEditId; }) : null;
-            var p = existing || { id: 'prop-' + Date.now().toString(36), createdAt: new Date().toISOString() };
-            p.title = title;
-            p.description = desc;
-            p.type = type;
-            p.checkpointId = type === 'project' ? (document.getElementById('pp-checkpoint').value || '') : '';
-            p.pathway = type === 'pathway-node' ? (document.getElementById('pp-pathway').value || '') : '';
-            p.suggestedXC = parseInt(document.getElementById('pp-xc').value, 10) || 0;
-            p.submittedBy = s.brand || s.name || 'Player';
-            p.submitterId = s.id || s.brand || '';
-            p.date = new Date().toISOString().split('T')[0];
-            p.status = 'pending';
-            p.hostNote = '';
-            if (!existing) mcPitches.push(p);
-            _pflxProposeEditId = null;
-            mcSaveData('pitches');
-            pflxPlaySfx('success');
-            try { window.pflxShowSaveToast && window.pflxShowSaveToast('Proposal submitted — your host will review it', 'success'); } catch (e) {}
-            document.getElementById('pp-title').value = '';
-            document.getElementById('pp-desc').value = '';
-            document.getElementById('pp-xc').value = '';
-            pflxRenderMyProposals();
-        }
-        window.pflxSubmitProposal = pflxSubmitProposal;
-
-        function pflxRenderMyProposals() {
-            var holder = document.getElementById('pp-mine');
-            if (!holder) return;
-            try { mcLoadData(); } catch (e) {}
-            var s = window.activeSession || {};
-            var myId = s.id || s.brand || '';
-            var mine = (mcPitches || []).filter(function (p) { return p.submitterId === myId || p.submittedBy === (s.brand || s.name); });
-            if (!mine.length) { holder.innerHTML = ''; return; }
-            var colors = { pending: '#f5c842', approved: '#22c55e', rejected: '#ef4444', returned: '#60a5fa' };
-            holder.innerHTML = '<div style="font-family:\'Orbitron\',sans-serif;font-size:12px;letter-spacing:1.5px;color:rgba(255,255,255,0.4);margin-bottom:8px;">MY PROPOSALS</div>' +
-                mine.slice().reverse().map(function (p) {
-                    var c = colors[p.status] || '#8a92b0';
-                    return '<div style="border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:rgba(10,18,40,0.5);">' +
-                        '<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:12px;font-weight:700;color:#e0e6ff;flex:1;">' + escapeHtml(p.title || '') + '</span>' +
-                        '<span style="font-size:11px;font-weight:800;letter-spacing:1px;color:' + c + ';border:1px solid ' + c + ';border-radius:999px;padding:2px 8px;">' + (p.status || '').toUpperCase() + '</span></div>' +
-                        (p.hostNote ? '<div style="font-size:12px;color:rgba(96,165,250,0.85);margin-top:6px;">Host: ' + escapeHtml(p.hostNote) + '</div>' : '') +
-                        (p.status === 'returned' ? '<button onclick="pflxEditProposal(\'' + p.id + '\')" style="margin-top:8px;padding:5px 12px;background:rgba(96,165,250,0.12);border:1px solid rgba(96,165,250,0.4);border-radius:8px;color:#60a5fa;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">✏️ REVISE & RESUBMIT</button>' : '') +
-                        '</div>';
-                }).join('');
-        }
-        function pflxEditProposal(id) {
-            var p = (mcPitches || []).find(function (x) { return x.id === id; });
-            if (!p) return;
-            _pflxProposeEditId = id;
-            document.getElementById('pp-title').value = p.title || '';
-            document.getElementById('pp-desc').value = p.description || '';
-            document.getElementById('pp-type').value = p.type || 'project';
-            document.getElementById('pp-type').onchange();
-            if (p.type === 'pathway-node') document.getElementById('pp-pathway').value = p.pathway || '';
-            else document.getElementById('pp-checkpoint').value = p.checkpointId || '';
-            document.getElementById('pp-xc').value = p.suggestedXC || '';
-            document.getElementById('pp-submit').textContent = 'RESUBMIT PROPOSAL';
-        }
-        window.pflxEditProposal = pflxEditProposal;
+        // Players make and publish projects in Project X (public/project-x/project-x.js).
 
         // Authoritative player roster. PLAYERS is what the Settings Player Manager
         // AND the Settings Cohort Manager read (both count correctly), so we prefer
@@ -60348,6 +60229,7 @@ function ppRenderCheckpoints(el) {
 
         function mcRenderApprovals() {
             mcLoadData();
+            try { window.pflxProjectX.strip(); } catch (e) {}
             // v1.71 — run the completion-approval sweep before building the
             // list so a Program/Checkpoint/Project that crossed its deadline
             // since the last render immediately shows any newly-qualifying
@@ -60567,8 +60449,7 @@ function ppRenderCheckpoints(el) {
             } else if (type === 'pitch') {
                 var p = mcPitches.find(function(p) { return p.id === id; });
                 if (p) {
-                    p.status = 'approved';
-                    mcSaveData('pitches');
+                    mcApprovePitch(mcPitches.indexOf(p)); // creates the project or node; it used to only change the status
                     // Broadcast pitch approved for Core Pathway node creation
                     mcBroadcastToApps('pflx_pitch_approved', { pitchId: p.id, title: p.title, pathway: p.pathway, pathwayNodeId: p.pathwayNodeId });
                 }
@@ -60856,7 +60737,7 @@ function ppRenderCheckpoints(el) {
                 {
                     selector: '#home-mytasks-card',
                     title: 'MY TASKS & PROPOSALS',
-                    body: 'Everything due, urgency-coded: red is overdue, yellow is close, green is comfortable. And see that 💡 PROPOSE button? Pitch your OWN project or Pathway node — if your host approves a node, you earn residual XC every time another player completes it.',
+                    body: 'Everything due, urgency-coded: red is overdue, yellow is close, green is comfortable. And see that 🚀 PROJECT X button? Make your OWN project there. When your host approves it, every player can find it on the Core Pathways map and in Mission Control.',
                     position: 'below'
                 },
                 {
@@ -60876,7 +60757,7 @@ function ppRenderCheckpoints(el) {
                 {
                     selector: '.nav-btn[data-view="mission-control"]',
                     title: 'MISSION CONTROL — HOST HQ',
-                    body: 'Run everything from here: Checkpoints, Projects, Tasks, the Job Board, and the unified Approvals Queue where module completions, submissions, and player Proposals land for your sign-off.',
+                    body: 'Run everything from here: Checkpoints, Projects, Tasks, the Job Board, and the unified Approvals Queue where module completions and submissions land for your sign-off.',
                     position: 'below'
                 },
                 {
@@ -60900,7 +60781,7 @@ function ppRenderCheckpoints(el) {
                 {
                     selector: '#home-mytasks-card',
                     title: 'WHAT PLAYERS SEE',
-                    body: 'This Home Base is the player\'s daily view — tasks with urgency colors, the Job Board, and the 💡 PROPOSE button that feeds your Proposals queue in Mission Control.',
+                    body: 'This Home Base is the player\'s daily view — tasks with urgency colors, the Job Board, and the 🚀 PROJECT X button, which sends player projects to you in Mission Control.',
                     position: 'below'
                 },
                 {
@@ -72492,7 +72373,7 @@ RESPONSE RULES:
             tasksCard.id = 'home-mytasks-card';
             tasksCard.style.cssText = 'border-color:rgba(239,68,68,0.18);background:linear-gradient(135deg,rgba(239,68,68,0.03),rgba(10,18,40,0.6));';
             tasksCard.innerHTML = '<h3 style="color:#ef4444;margin:0 0 15px;display:flex;align-items:center;gap:8px;font-family:\'Orbitron\',sans-serif;font-size:13px;letter-spacing:0.12em;"><span style="font-size:16px;">📋</span> My Tasks' +
-                '<button onclick="pflxOpenProposeModal()" title="Propose a new project or Pathway node to your host" style="margin-left:auto;padding:5px 12px;background:rgba(245,200,66,0.1);border:1px solid rgba(245,200,66,0.35);border-radius:8px;color:#f5c842;font-family:\'Orbitron\',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;cursor:pointer;">💡 PROPOSE</button></h3>';
+                '<button onclick="pflxOpenProjectX()" title="Make your own project and publish it" style="margin-left:auto;padding:5px 12px;background:rgba(245,200,66,0.1);border:1px solid rgba(245,200,66,0.35);border-radius:8px;color:#f5c842;font-family:\'Orbitron\',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;cursor:pointer;">🚀 PROJECT X</button></h3>';
             tasksCard.appendChild(renderDeadlines());
             dashboard.appendChild(tasksCard);
 
@@ -103195,6 +103076,7 @@ window.PFLX_HT_EXTRA = function (H) {
 
 </script>
 <script src="/public/pflx-gamepad.js" defer></script>
+<script src="/public/project-x/project-x.js" defer></script>
 <script>
 /* ═══ PATCH PLATFORM v300 -- Gimkit import (game results from the 'Game Results → PFLX' Chrome extension: Gimkit, Blooket) ═══
    The extension posts { type:'PFLX_GAME_IMPORT', version:1, exportId, summary } to this
