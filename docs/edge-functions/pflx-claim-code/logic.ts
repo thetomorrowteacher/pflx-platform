@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { layout, esc, dark, BG_SOLID_IMG, BRAND_NAME, BRAND_SITE } from "./brand.ts";
 // PFLX claim-code logic -- pure helpers (no I/O) so they can be unit-tested
 // in Node by stripping the `export` keywords. Kept free of TypeScript-only
 // syntax on purpose for exactly that reason.
@@ -78,4 +79,32 @@ export function attemptDecision(row, now) {
   if (now > row.expires_at_ms) return 'expired';
   if ((row.attempts || 0) >= MAX_ATTEMPTS) return 'locked';
   return 'check';
+}
+
+// Branded claim-code email (v284). code: 4 digits (already validated by the caller).
+export function buildClaimEmail(name, code) {
+  var safeName = String(name || 'Player').replace(/[<>&"']/g, '').slice(0, 60);
+  var digits = String(code).replace(/\D/g, '').slice(0, 4).split('');
+  var boxes = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr>' +
+    digits.map(function (d) {
+      return '<td align="center" ' + dark('#0a1020', BG_SOLID_IMG) + 'width:58px;height:70px;border:2px solid #00b8d9;border-radius:14px;' +
+        'font-family:\'Arial Black\',\'Helvetica Neue\',Helvetica,Arial,sans-serif;font-size:38px;line-height:70px;font-weight:900;color:#38a0ff;">' + d + '</td>' +
+        '<td width="10" style="width:10px;font-size:0;line-height:0;">&nbsp;</td>';
+    }).join('') + '</tr></table>';
+  var body = boxes + '<div style="height:20px;line-height:20px;font-size:0;">&nbsp;</div>' +
+    '<div style="font-family:\'Helvetica Neue\',Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#7f8fc4;">This code expires in <b style="color:#38a0ff;">10 minutes</b>. ' +
+    'After you enter it you will choose your own new PIN.</div>' +
+    '<div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>' +
+    '<div style="font-family:\'Helvetica Neue\',Helvetica,Arial,sans-serif;font-size:12px;line-height:19px;color:#6f7aa3;">Did not ask for this? You can safely ignore this email.</div>';
+  var subject = 'Your ' + BRAND_NAME + ' claim code: ' + code;
+  var html = layout({
+    title: subject, preheader: 'Your claim code is ' + code + '. It expires in 10 minutes.',
+    tag: 'Claim your account', tagColor: '#00b8d9',
+    heading: 'Hi ' + esc(safeName) + ', here is your code.',
+    lead: 'Enter this code to prove the account is yours.',
+    bodyHtml: body, cta: null, unsubUrl: '',
+    footNote: '',
+  });
+  var text = 'Hi ' + safeName + ',\n\nYour ' + BRAND_NAME + ' account claim code is ' + code + '\n\nIt expires in 10 minutes. After you enter it you will be asked to choose your own new PIN.\n\nIf you did not request this, you can ignore this email.\n\n- ' + BRAND_NAME;
+  return { subject: subject, text: text, html: html };
 }

@@ -1,10 +1,10 @@
-const fs=require('fs');const src=fs.readFileSync(require('path').join(__dirname,'docs/edge-functions/pflx-notify/logic.ts'),'utf8').replace(/^export /gm,'');
+const fs=require('fs');const read=f=>fs.readFileSync(require('path').join(__dirname,'docs/edge-functions/pflx-notify',f),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'');const src=read('brand.ts')+read('logic.ts');
 const m={};new Function('m',src+';Object.assign(m,{cleanId,itemsOf,prettyBadgeName,badgeHolding,resolveBadge,verifyTaskApproval,rateDecision,existingDecision,eventKeyTask,eventKeyCoin,buildTaskEmail,buildCoinEmail,escapeHtml,MAX_PER_PLAYER_PER_HOUR,MAX_PER_DAY,INFLIGHT_MS,MAX_ATTEMPTS});')(m);
 let pass=0,fail=0;const ok=(c,n)=>{c?pass++:(fail++,console.log('FAIL',n))};
 ok(m.cleanId('player-1782293539007-n3j3g')==='player-1782293539007-n3j3g','id ok');
 ok(m.cleanId('a b')===''&&m.cleanId('x'.repeat(121))===''&&m.cleanId('<script>')===''&&m.cleanId(null)==='','id bad');
 ok(m.itemsOf({items:[1]}).length===1&&m.itemsOf([1,2]).length===2&&m.itemsOf(null).length===0,'itemsOf');
-ok(m.prettyBadgeName('badge-self-directed-player')==='Self Directed Player'&&m.prettyBadgeName('')==='Digital Coin','pretty');
+ok(m.prettyBadgeName('badge-self-directed-player')==='Self Directed Player'&&m.prettyBadgeName('')==='Digital Badge','pretty');
 // badgeHolding
 let h=m.badgeHolding([{badges:['a',{id:'b',endorsements:3,name:'Bee'}]},{badges:null}],'b');ok(h.has&&h.endorsements===3&&h.nameFromRecord==='Bee','hold obj');
 h=m.badgeHolding([{badges:['a']}],'a');ok(h.has&&h.endorsements===1,'hold str');
@@ -41,7 +41,7 @@ ok(m.existingDecision({status:'rate_limited',attempts:1},now)==='retry','rl retr
 ok(m.eventKeyTask('t1','p1')==='task:t1:p1'&&m.eventKeyCoin('p1','b',2)==='coin:p1:b:2','keys');
 // emails escape + content
 let e=m.buildTaskEmail({name:'<b>Ann</b>',title:'Make "a" <img src=x onerror=1>',xc:1500,unsubUrl:'https://x/?a=1&t=2'});
-ok(!/<img/.test(e.html)&&/&lt;img/.test(e.html)&&!/<b>Ann/.test(e.html),'task escape');
+ok(!/<img src=x/.test(e.html)&&/&lt;img/.test(e.html)&&!/<b>Ann/.test(e.html),'task escape');
 ok(/Task approved/.test(e.subject)&&/1,500 XC/.test(e.text)&&/Stop these emails/.test(e.html)&&/&amp;t=2/.test(e.html),'task content');
 e=m.buildCoinEmail({name:'Bo',badgeName:'Video Editor',xc:300,endorsements:5,unsubUrl:'https://u'});
 ok(/Video Editor/.test(e.subject)&&/x5/.test(e.text)&&/300 XC/.test(e.html),'coin content');

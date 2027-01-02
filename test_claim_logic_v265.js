@@ -1,7 +1,8 @@
 // PATCH PLATFORM v265 -- unit test for the REAL Edge Function helpers (logic.ts).
 // Usage: node test_claim_logic_v265.js
 const fs = require('fs'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, 'docs/edge-functions/pflx-claim-code/logic.ts'), 'utf8').replace(/^export /gm, '');
+const read = (f) => fs.readFileSync(path.join(__dirname, 'docs/edge-functions/pflx-claim-code', f), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const src = read('brand.ts') + read('logic.ts');
 const L = new Function(src + '; return {CODE_TTL_MS,MAX_ATTEMPTS,RESEND_COOLDOWN_MS,WINDOW_MS,MAX_SENDS_PER_WINDOW,normalizeEmail,isValidEmail,maskEmail,generateCode,hashCode,timingSafeEqual,rateLimitDecision,findRosterMatch,attemptDecision};')();
 let pass = 0, fail = 0;
 function ok(c, m) { if (c) { pass++; console.log('PASS', m); } else { fail++; console.log('FAIL', m); } }
