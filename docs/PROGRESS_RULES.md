@@ -20,7 +20,7 @@ Draft. `public/activity-guide/progress-rules.json` holds the rules and every num
 | Too far behind | Still unfinished when the next checkpoint closes, two weeks past the deadline | `carryCheckpoints` |
 | When a paused letter opens again | The same letter's turn in the next run | `resume` |
 
-The dates are in `calendar` in `map.json`. Ennis chose Sunday 24 January 2027 for the first run. It ends on Saturday 3 April, and only Season 1's letters open. The draft plan, not approved by Ennis, is that every run from 25 April opens all four seasons side by side, with three-week breaks. Beta then comes back in the next run: a player who pauses on 7 March continues on 9 May, about nine weeks later. That is `same-letter`. The other value, `next-season`, opens the paused letter on the first day of the next run. Both are tested.
+The dates are in `calendar` in `map.json`. Ennis chose Monday 25 January 2027 for the first run. It ends on Sunday 4 April, and only Season 1's letters open. The draft plan, not approved by Ennis, is that every run from 25 April opens all four seasons side by side, with three-week breaks. Beta then comes back in the next run: a player who pauses on 8 March continues on 9 May, about nine weeks later. That is `same-letter`. The other value, `next-season`, opens the paused letter on the first day of the next run. Both are tested.
 
 ## Not ready for replays
 
