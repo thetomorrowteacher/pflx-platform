@@ -47,7 +47,7 @@ Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move 
 
 ## Suggested instructions
 
-The nine turn-ins in Digital Citizen, Pitch Stage, Creator's Showdown and Final Reload have instructions Claude wrote from the draft official guide and the matching Core Pathways courses. Each has `suggested: true` in `wording`. The Activity Guide tab shows them to hosts under "Suggested instructions". Players never see the mark. To change one, edit its `wording` entry, and take `suggested` off once Ennis approves it. After a season is created, edit the task itself in Mission Control.
+Beta (the Alter Ego Brand Board) and the nine turn-ins in Digital Citizen, Pitch Stage, Creator's Showdown and Final Reload have instructions Claude wrote from the draft official guide and the matching Core Pathways courses. Each has `suggested: true` in `wording`. The Activity Guide tab shows them to hosts under "Suggested instructions". Players never see the mark. To change one, edit its `wording` entry, and take `suggested` off once Ennis approves it. After a season is created, edit the task itself in Mission Control.
 
 ## Before go-live
 
