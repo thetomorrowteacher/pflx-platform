@@ -37,22 +37,21 @@
     function plan(template, seasonKey, start, live, today, cohort) {
         var season = template.seasons.filter(function (s) { return s.key === seasonKey; })[0];
         var dated = validDate(start), i, liveSeasons = live.seasons || [], liveTasks = live.tasks || [];
-        var out = { season: season, start: dated ? start : '', end: dated ? addDays(start, season.letters.length * 7 - 1) : '', checkpoints: [], projects: season.projects.length, turnIns: 0, support: 0, warnings: [], overlaps: [], beside: [], offbeat: [] };
-        for (i = 0; i < season.letters.length; i += 2) {
+        var out = { season: season, start: dated ? start : '', end: dated ? addDays(start, season.letters.length * 14 - 1) : '', checkpoints: [], projects: season.projects.length, turnIns: 0, support: 0, warnings: [], overlaps: [], beside: [], offbeat: [] };
+        // One letter is one two-week checkpoint.
+        for (i = 0; i < season.letters.length; i++) {
             out.checkpoints.push({
-                key: season.key + '-c' + (i / 2 + 1), number: i / 2 + 1, letters: season.letters.slice(i, i + 2), weeks: [i + 1, i + 2],
-                start: dated ? addDays(start, i * 7) : '', end: dated ? addDays(start, i * 7 + 13) : '', projects: []
+                key: season.key + '-c' + (i + 1), number: i + 1, letter: season.letters[i],
+                start: dated ? addDays(start, i * 14) : '', end: dated ? addDays(start, i * 14 + 13) : '', projects: [], turnIns: 0
             });
         }
         out.checkpoints.forEach(function (cp) {
             season.projects.forEach(function (p) {
-                var weeks = p.weeks.filter(function (w) { return cp.weeks.indexOf(w) !== -1; });
-                if (!weeks.length) return;
-                var guide = p.turnIns.filter(function (g) { return cp.weeks.indexOf(g.week) !== -1; });
-                out.turnIns += guide.length;
-                cp.projects.push({ project: p, letters: weeks.map(function (w) { return season.letters[w - 1]; }), turnIns: guide });
+                if (p.letters.indexOf(cp.letter) === -1) return;
+                var guide = p.turnIns.filter(function (g) { return g.letter === cp.letter; });
+                cp.projects.push({ project: p, turnIns: guide });
+                cp.turnIns += guide.length; out.turnIns += guide.length;
             });
-            cp.turnIns = cp.projects.reduce(function (n, p) { return n + p.turnIns.length; }, 0);
         });
         var copied = {};
         season.projects.forEach(function (p) { p.turnIns.forEach(function (g) { g.copySupportFrom.forEach(function (id) { copied[id] = 1; }); }); });
@@ -111,20 +110,21 @@
         var out = { seasons: [], checkpoints: [], projects: [], tasks: [] }, today = new Date(now).toISOString().slice(0, 10);
         function id(kind, key) { return kind + '-' + run + (key ? '-' + key.replace(/\./g, '-') : ''); }
         function find(list, x) { return x ? (list || []).filter(function (i) { return i && i.id === x; })[0] : null; }
+        function at(letter) { return r.checkpoints[r.season.letters.indexOf(letter)]; }
         var seasonId = id('season'), made = {}, project = {};
         out.seasons.push({ id: seasonId, name: 'PFLX ' + r.season.name, templateItem: seasonKey, status: 'inactive', startDate: start, endDate: r.end, cohorts: [cohort.name], allCohorts: false, schedule: opensOn(seasonId, start, r.end), rewards: { badges: [], xcBonus: 0, upgrades: [], top3Bonus: 0 }, fines: [], updatedAt: now });
         r.season.projects.forEach(function (p) {
-            var at = addDays(start, (p.weeks[0] - 1) * 7), pid = id('proj', p.key);
-            project[p.key] = merge(pick(find(live.projects, p.copyFrom), PROJECT_COPY), { skipCompletionApproval: false, id: pid, name: p.name, templateItem: p.key, status: 'planning', checkpointId: id('cp', seasonKey + '-c' + Math.ceil(p.weeks[0] / 2)), taskIds: [], cohortIds: [cohort.id], assignedPlayers: [], rewardBadges: [], dueDate: addDays(start, p.weeks[p.weeks.length - 1] * 7 - 1), schedule: opensOn(pid, at), createdAt: today, updatedAt: now });
+            var first = at(p.letters[0]), last = at(p.letters[p.letters.length - 1]), pid = id('proj', p.key);
+            project[p.key] = merge(pick(find(live.projects, p.copyFrom), PROJECT_COPY), { skipCompletionApproval: false, id: pid, name: p.name, templateItem: p.key, status: 'planning', checkpointId: id('cp', first.key), taskIds: [], cohortIds: [cohort.id], assignedPlayers: [], rewardBadges: [], dueDate: last.end, schedule: opensOn(pid, first.start), createdAt: today, updatedAt: now });
             if (p.about) project[p.key].description = p.about;
             out.projects.push(project[p.key]);
         });
         r.checkpoints.forEach(function (cp) {
             var cid = id('cp', cp.key), taskIds = [];
-            function task(key, title, source, item, pkey, week, course) {
+            function task(key, title, source, item, pkey, course) {
                 var src = find(live.tasks, source), words = (template.wording || {})[item || source];
                 var t = merge({ description: '', category: '', links: [], link: '', attachments: [], allowFileUpload: true, allowLinkSubmit: true, requirement: 'required', coopMode: 'solo', maxPlayers: 4 }, pick(src, TASK_COPY));
-                merge(t, { id: id('task', key), templateItem: item, roundId: cid, projectId: project[pkey].id, status: 'open', dueDate: addDays(start, week * 7 - 1), cohortIds: [cohort.id], cohorts: [cohort.id], assignedTo: [], assignedPlayers: [], submissions: [], rewardBadges: [], xcReward: 0, totalXc: 0, fineTaxIds: [], checklist: [], dependsOn: [], completionMode: 'one-time', recurring: null, createdBy: by, createdAt: today, updatedAt: now });
+                merge(t, { id: id('task', key), templateItem: item, roundId: cid, projectId: project[pkey].id, status: 'open', dueDate: cp.end, cohortIds: [cohort.id], cohorts: [cohort.id], assignedTo: [], assignedPlayers: [], submissions: [], rewardBadges: [], xcReward: 0, totalXc: 0, fineTaxIds: [], checklist: [], dependsOn: [], completionMode: 'one-time', recurring: null, createdBy: by, createdAt: today, updatedAt: now });
                 merge(t, words ? ownWords(words, template.links) : withSteps(t, (src && src.subtasks) || []));
                 if (course && onMap(course, live.pathways)) merge(t, { pathwayId: course.pathwayId, pathwayNodeId: course.nodeId, pathwayNodeName: course.name, nodeType: 'course' });
                 if (title) t.title = title;
@@ -132,11 +132,11 @@
             }
             cp.projects.forEach(function (p) {
                 p.turnIns.forEach(function (g) {
-                    g.copySupportFrom.forEach(function (sid, i) { if (!made[sid] && find(live.tasks, sid)) { made[sid] = 1; task(g.id + '.help' + (i + 1), '', sid, null, p.project.key, g.week); } });
-                    task(g.id, r.season.letters[g.week - 1] + ': ' + g.name, g.copyTurnInFrom, g.id, p.project.key, g.week, p.project.course);
+                    g.copySupportFrom.forEach(function (sid, i) { if (!made[sid] && find(live.tasks, sid)) { made[sid] = 1; task(g.id + '.help' + (i + 1), '', sid, null, p.project.key); } });
+                    task(g.id, cp.letter + ': ' + g.name, g.copyTurnInFrom, g.id, p.project.key, p.project.course);
                 });
             });
-            out.checkpoints.push({ skipCompletionApproval: false, id: cid, name: 'Checkpoint ' + cp.letters.join(' + '), templateItem: cp.key, seasonId: seasonId, status: 'inactive', startDate: cp.start, endDate: cp.end, schedule: opensOn(cid, cp.start, r.end), taskIds: taskIds, projectIds: [], jobIds: [], assignedTo: [cohort.name], rewardBadges: [], xcReward: 0, fineTaxIds: [], links: [], attachments: [], createdBy: by, updatedAt: now });
+            out.checkpoints.push({ skipCompletionApproval: false, id: cid, name: 'Checkpoint ' + cp.letter, templateItem: cp.key, seasonId: seasonId, status: 'inactive', startDate: cp.start, endDate: cp.end, schedule: opensOn(cid, cp.start, r.end), taskIds: taskIds, projectIds: [], jobIds: [], assignedTo: [cohort.name], rewardBadges: [], xcReward: 0, fineTaxIds: [], links: [], attachments: [], createdBy: by, updatedAt: now });
         });
         return out;
     }
@@ -162,28 +162,28 @@
     function muted(s) { return '<div style="font-size:12px;color:rgba(255,255,255,0.55);margin-top:3px;">' + esc(s) + '</div>'; }
     function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
 
-    function guideRow(g, letter) {
+    function guideRow(g) {
         var steps = !g.steps.length ? '' : '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;color:var(--cyan);">' + g.steps.length + ' steps</summary><ol style="margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.7;">' +
             g.steps.map(function (x) { return '<li>' + esc(x.name) + '</li>'; }).join('') + '</ol></details>';
         var w = loaded.wording[g.id];
         if (w && w.suggested) steps += '<details style="margin-top:6px;" data-guide-suggested="' + esc(g.id) + '"><summary style="cursor:pointer;font-size:12px;color:var(--cyan);">Suggested instructions</summary><div style="margin-top:6px;font-size:12px;line-height:1.7;white-space:pre-line;">' + esc(ownWords(w, loaded.links).description) + '</div></details>';
-        return '<tr><td style="white-space:nowrap;">' + esc(letter) + '</td><td style="min-width:190px;"><strong>' + esc(g.name) + '</strong>' +
+        return '<tr><td style="min-width:190px;"><strong>' + esc(g.name) + '</strong>' +
             (g.asbgvGuide.length ? muted((g.phase ? g.phase + ' · ' : '') + 'from ASBGV item' + (g.asbgvGuide.length > 1 ? 's ' : ' ') + g.asbgvGuide.join(' and ')) : '') + steps +
             '</td>' +
             '<td>' + (g.copyTurnInFrom ? pill('Copy of today’s task', '#22c55e', '34,197,94') : pill('New task', '#00f0ff', '0,240,255')) + '</td></tr>';
     }
 
-    function checkpointCard(cp, season) {
+    function checkpointCard(cp) {
         var open = openKey === cp.key;
-        var rows = cp.projects.map(function (p) { return p.turnIns.map(function (g) { return guideRow(g, season.letters[g.week - 1]); }).join(''); }).join('');
+        var rows = cp.projects.map(function (p) { return p.turnIns.map(function (g) { return guideRow(g); }).join(''); }).join('');
         return '<div class="mc-card" data-guide-checkpoint="' + esc(cp.key) + '">' +
-            '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:200px;"><div class="mc-card-title" style="margin-bottom:0;">' + esc(cp.letters.join(' + ')) + '</div>' +
-            muted('Checkpoint ' + cp.number + ' of 5 · ' + (cp.start ? day(cp.start) + ' to ' + day(cp.end) : 'weeks ' + cp.weeks.join(' and '))) + '</div>' +
+            '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:200px;"><div class="mc-card-title" style="margin-bottom:0;">' + esc(cp.letter) + '</div>' +
+            muted('Checkpoint ' + cp.number + ' of 5 · ' + (cp.start ? day(cp.start) + ' to ' + day(cp.end) : 'weeks ' + (cp.number * 2 - 1) + ' and ' + cp.number * 2)) + '</div>' +
             (cp.turnIns ? '<button class="mc-btn" aria-expanded="' + open + '" data-guide-toggle="' + esc(cp.key) + '">' + (open ? 'Hide work' : 'Show work') + '</button>' : pill('No turn-in yet', '#ff9f40', '255,159,64')) + '</div>' +
             '<ul style="list-style:none;margin:12px 0 0;padding:0;font-size:13px;line-height:1.5;">' + cp.projects.map(function (p) {
-                return '<li style="margin-top:8px;"><strong>' + esc(p.project.name) + '</strong> <span style="color:rgba(255,255,255,0.55);">' + esc(p.letters.join(', ')) + '</span>' + (p.project.note ? muted(p.project.note) : '') + '</li>';
+                return '<li style="margin-top:8px;"><strong>' + esc(p.project.name) + '</strong> <span style="color:rgba(255,255,255,0.55);">' + esc(p.project.letters.join(', ') + ' · ' + p.project.letters.length * 2 + ' weeks') + '</span>' + (p.project.note ? muted(p.project.note) : '') + '</li>';
             }).join('') + '</ul>' +
-            (cp.turnIns && open ? '<div style="overflow-x:auto;margin-top:16px;"><table class="mc-table"><thead><tr><th>Week</th><th>Work</th><th>Turn-in task</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') + '</div>';
+            (cp.turnIns && open ? '<div style="overflow-x:auto;margin-top:16px;"><table class="mc-table"><thead><tr><th>Work</th><th>Turn-in task</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') + '</div>';
     }
 
     function effectsCard(r) {
@@ -205,16 +205,17 @@
         /* global mcSeasons, mcTasks, mcCheckpoints, mcProjects, mcCohortGroups, mcGetPathwayCatalog, mcSaveData, _mcCloudPulledOnce, mcIsHost, activeSession */
         var live = { seasons: mcSeasons, tasks: mcTasks, checkpoints: mcCheckpoints, projects: mcProjects, groups: mcCohortGroups, pathways: mcGetPathwayCatalog() };
         var today = new Date().toISOString().slice(0, 10), shared = sharedStarts(mcSeasons, today);
-        if (!own && shared.indexOf(start) === -1) { start = shared[0] || ''; own = !start; }
+        // Only the first season takes the next shared start by itself. Later seasons wait for a date.
+        if (!own && shared.indexOf(start) === -1) { start = seasonKey === loaded.seasons[0].key ? shared[0] || '' : ''; own = !shared.length; }
         var r = plan(loaded, seasonKey, start, live, today, group());
         body.innerHTML = (loaded.status === 'draft' ? '<div class="mc-card" style="border-color:rgba(245,200,66,0.35);font-size:13px;"><strong style="color:#f5c842;">Draft official PFLX template.</strong> Picking a date here saves nothing, and players see no change. ' + esc(loaded.proposed) + ' ' + esc(loaded.otherTracks[0].note) + '</div>' : '') +
-            '<div class="mc-card"><div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;"><div role="group" aria-label="Season" style="display:flex;gap:8px;">' +
+            '<div class="mc-card"><div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;"><div role="group" aria-label="Season" style="display:flex;gap:8px;flex-wrap:wrap;">' +
             loaded.seasons.map(function (s) { var on = s.key === seasonKey; return '<button class="mc-btn' + (on ? ' mc-btn-purple' : '') + '" aria-pressed="' + on + '" data-guide-season="' + esc(s.key) + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
             (shared.length ? '<label style="font-size:12px;color:rgba(255,255,255,0.7);">Season start<select id="mc-guide-shared" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;">' +
-                shared.map(function (d) { return '<option value="' + d + '"' + (!own && d === start ? ' selected' : '') + '>' + day(d) + '</option>'; }).join('') + '<option value=""' + (own ? ' selected' : '') + '>New start date</option></select></label>' : '') +
+                (own || start ? '' : '<option value="unset" selected>Not set yet</option>') + shared.map(function (d) { return '<option value="' + d + '"' + (!own && d === start ? ' selected' : '') + '>' + day(d) + '</option>'; }).join('') + '<option value=""' + (own ? ' selected' : '') + '>New start date</option></select></label>' : '') +
             (own ? '<label style="font-size:12px;color:rgba(255,255,255,0.7);">New start date<input type="date" id="mc-guide-start" value="' + esc(start) + '" style="display:block;margin-top:4px;background:rgba(10,18,40,0.7);border:1px solid rgba(255,255,255,0.08);color:#e0e6ff;padding:8px;border-radius:6px;"></label>' : '') +
-            '<div style="font-size:13px;color:rgba(255,255,255,0.7);flex:1;min-width:180px;">' + (r.start ? 'Ends ' + day(r.end) + '. ' : 'Pick a start date to fill in the calendar. ') + 'One letter is one week. Every cohort starts with its season’s first letter on a shared start date.</div></div></div>' +
-            r.checkpoints.map(function (cp) { return checkpointCard(cp, r.season); }).join('') + effectsCard(r) + startCard();
+            '<div style="font-size:13px;color:rgba(255,255,255,0.7);flex:1;min-width:180px;">' + (r.start ? 'Ends ' + day(r.end) + '. ' : 'Pick a start date to fill in the calendar. ') + 'One letter is one two-week checkpoint. Cohorts running at the same time share a start date.</div></div></div>' +
+            r.checkpoints.map(function (cp) { return checkpointCard(cp); }).join('') + effectsCard(r) + startCard();
         function group() { return mcCohortGroups.filter(function (g) { return g.id === cohortId; })[0] || null; }
         function why() { return mcIsHost() ? blocker(loaded, r, group(), live, _mcCloudPulledOnce) : 'Only a host can start a season.'; }
         function startCard() {
@@ -234,12 +235,12 @@
             asking = false; done = r.season.name + ' is created and opens on ' + day(r.start) + '.'; draw(body);
         }
         function again(sel) { draw(body); var el = body.querySelector(sel); if (el) el.focus(); }
-        body.querySelectorAll('[data-guide-season]').forEach(function (b) { b.onclick = function () { seasonKey = b.getAttribute('data-guide-season'); openKey = ''; asking = false; done = ''; again('[data-guide-season="' + seasonKey + '"]'); }; });
+        body.querySelectorAll('[data-guide-season]').forEach(function (b) { b.onclick = function () { seasonKey = b.getAttribute('data-guide-season'); start = ''; own = false; openKey = ''; asking = false; done = ''; again('[data-guide-season="' + seasonKey + '"]'); }; });
         body.querySelectorAll('[data-guide-toggle]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-guide-toggle'); openKey = openKey === k ? '' : k; again('[data-guide-toggle="' + k + '"]'); }; });
         var input = body.querySelector('#mc-guide-start');
         if (input) input.onchange = function () { start = input.value; asking = false; done = ''; again('#mc-guide-start'); };
         var pickShared = body.querySelector('#mc-guide-shared');
-        if (pickShared) pickShared.onchange = function () { start = pickShared.value; own = !start; asking = false; done = ''; again('#mc-guide-shared'); };
+        if (pickShared) pickShared.onchange = function () { start = pickShared.value === 'unset' ? '' : pickShared.value; own = !pickShared.value; asking = false; done = ''; again('#mc-guide-shared'); };
         var who = body.querySelector('#mc-guide-cohort');
         who.onchange = function () { cohortId = who.value; asking = false; done = ''; again('#mc-guide-cohort'); };
         [['#mc-guide-start-season', function () { asking = true; done = ''; again('#mc-guide-yes'); }], ['#mc-guide-no', function () { asking = false; again('#mc-guide-start-season'); }], ['#mc-guide-yes', begin]].forEach(function (x) { var b = body.querySelector(x[0]); if (b) b.onclick = x[1]; });
