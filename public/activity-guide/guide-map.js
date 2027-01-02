@@ -57,6 +57,7 @@
         var copied = {};
         season.projects.forEach(function (p) { p.turnIns.forEach(function (g) { g.copySupportFrom.forEach(function (id) { copied[id] = 1; }); }); });
         out.support = Object.keys(copied).length;
+        out.noCourse = season.projects.filter(function (p) { return p.course && !onMap(p.course, live.pathways); }).map(function (p) { return p.course.name; });
         if (dated) {
             if (today && start <= today) out.warnings.push('This start date is not in the future. Checkpoints already due would open at once.');
             var mine = cohort ? cohortNames([cohort.id], live.groups && live.groups.length ? live.groups : [cohort]) : [];
@@ -78,6 +79,25 @@
     var PROJECT_COPY = ['description', 'embedUrl', 'bannerImage', 'links', 'link', 'attachments', 'skillLevel', 'coopMode', 'maxPlayers', 'xbotEnabled', 'deliverables', 'learningObjectives'];
     function pick(from, keys) { var o = {}; keys.forEach(function (k) { if (from && from[k] !== undefined) o[k] = JSON.parse(JSON.stringify(from[k])); }); return o; }
     function merge(a, b) { Object.keys(b).forEach(function (k) { a[k] = b[k]; }); return a; }
+    // A player's task page shows the description and links but not subtasks, so steps are written into those two.
+    function numbered(steps) { return steps.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n'); }
+    function withSteps(t, subs) {
+        var links = (t.links || []).slice(), labels = subs.map(function (x) { return String(x.label || '').trim(); });
+        subs.forEach(function (x, i) { if (x.link && !links.some(function (l) { return (l.url || l) === x.link; })) links.push({ label: labels[i].length > 80 ? labels[i].slice(0, 79).replace(/\s+\S*$/, '') + '…' : labels[i], url: x.link }); });
+        // Some old descriptions already say the same steps.
+        var fresh = labels.filter(function (l) { return l && String(t.description || '').indexOf(l) === -1; });
+        return { description: [String(t.description || '').trim(), fresh.length ? numbered(labels) : ''].filter(Boolean).join('\n\n'), links: links, subtasks: [] };
+    }
+    // The template's own words, in place of the copied ones.
+    function ownWords(w, links) {
+        var o = { description: [w.about, numbered(w.steps), w.after, w.turnIn ? 'TURN IN ON THIS PAGE: ' + w.turnIn + '. Your host checks it. If it comes back, fix it and turn it in again.' : ''].filter(Boolean).join('\n\n'), links: w.links.map(function (k) { return { label: links[k].label, url: links[k].url }; }), link: '', attachments: [], submitInstructions: w.turnIn ? 'Turn in ' + w.turnIn + '.' : '', subtasks: [] };
+        if (w.title) o.title = w.title;
+        return o;
+    }
+    // Is this course on the Core Pathways map Mission Control last saw?
+    function onMap(course, pathways) {
+        return (pathways || []).some(function (p) { return p && p.id === course.pathwayId && (p.nodes || []).some(function (n) { return n && n.id === course.nodeId; }); });
+    }
     // 'closed' sets the status to completed, never inactive: inactive work disappears for players.
     function opensOn(id, at, end) {
         return [{ id: 'sched-' + id, at: at, to: 'active', firedAt: null }].concat(end ? [{ id: 'sched-' + id + '-close', at: addDays(end, 1), to: 'closed', firedAt: null }] : []);
@@ -95,26 +115,28 @@
         out.seasons.push({ id: seasonId, name: 'PFLX ' + r.season.name, templateItem: seasonKey, status: 'inactive', startDate: start, endDate: r.end, cohorts: [cohort.name], allCohorts: false, schedule: opensOn(seasonId, start, r.end), rewards: { badges: [], xcBonus: 0, upgrades: [], top3Bonus: 0 }, fines: [], updatedAt: now });
         r.season.projects.forEach(function (p) {
             var at = addDays(start, (p.weeks[0] - 1) * 7), pid = id('proj', p.key);
-            project[p.key] = merge(pick(find(live.projects, p.copyFrom), PROJECT_COPY), { id: pid, name: p.name, templateItem: p.key, status: 'planning', checkpointId: id('cp', seasonKey + '-c' + Math.ceil(p.weeks[0] / 2)), taskIds: [], cohortIds: [cohort.id], assignedPlayers: [], rewardBadges: [], dueDate: addDays(start, p.weeks[p.weeks.length - 1] * 7 - 1), schedule: opensOn(pid, at), createdAt: today, updatedAt: now });
+            project[p.key] = merge(pick(find(live.projects, p.copyFrom), PROJECT_COPY), { skipCompletionApproval: false, id: pid, name: p.name, templateItem: p.key, status: 'planning', checkpointId: id('cp', seasonKey + '-c' + Math.ceil(p.weeks[0] / 2)), taskIds: [], cohortIds: [cohort.id], assignedPlayers: [], rewardBadges: [], dueDate: addDays(start, p.weeks[p.weeks.length - 1] * 7 - 1), schedule: opensOn(pid, at), createdAt: today, updatedAt: now });
+            if (p.about) project[p.key].description = p.about;
             out.projects.push(project[p.key]);
         });
         r.checkpoints.forEach(function (cp) {
             var cid = id('cp', cp.key), taskIds = [];
-            function task(key, title, source, item, pkey, week) {
-                var src = find(live.tasks, source), subs = (src && src.subtasks) || [];
+            function task(key, title, source, item, pkey, week, course) {
+                var src = find(live.tasks, source), words = (template.wording || {})[item || source];
                 var t = merge({ description: '', category: '', links: [], link: '', attachments: [], allowFileUpload: true, allowLinkSubmit: true, requirement: 'required', coopMode: 'solo', maxPlayers: 4 }, pick(src, TASK_COPY));
                 merge(t, { id: id('task', key), templateItem: item, roundId: cid, projectId: project[pkey].id, status: 'open', dueDate: addDays(start, week * 7 - 1), cohortIds: [cohort.id], cohorts: [cohort.id], assignedTo: [], assignedPlayers: [], submissions: [], rewardBadges: [], xcReward: 0, totalXc: 0, fineTaxIds: [], checklist: [], dependsOn: [], completionMode: 'one-time', recurring: null, createdBy: by, createdAt: today, updatedAt: now });
-                t.subtasks = subs.map(function (x, i) { return { id: 'st-' + run + '-' + key.replace(/\./g, '-') + '-' + i, label: x.label, link: x.link || '', completed: false }; });
+                merge(t, words ? ownWords(words, template.links) : withSteps(t, (src && src.subtasks) || []));
+                if (course && onMap(course, live.pathways)) merge(t, { pathwayId: course.pathwayId, pathwayNodeId: course.nodeId, pathwayNodeName: course.name, nodeType: 'course' });
                 if (title) t.title = title;
                 out.tasks.push(t); taskIds.push(t.id); project[pkey].taskIds.push(t.id);
             }
             cp.projects.forEach(function (p) {
                 p.turnIns.forEach(function (g) {
                     g.copySupportFrom.forEach(function (sid, i) { if (!made[sid] && find(live.tasks, sid)) { made[sid] = 1; task(g.id + '.help' + (i + 1), '', sid, null, p.project.key, g.week); } });
-                    task(g.id, r.season.letters[g.week - 1] + ': ' + g.name, g.copyTurnInFrom, g.id, p.project.key, g.week);
+                    task(g.id, r.season.letters[g.week - 1] + ': ' + g.name, g.copyTurnInFrom, g.id, p.project.key, g.week, p.project.course);
                 });
             });
-            out.checkpoints.push({ id: cid, name: 'Checkpoint ' + cp.letters.join(' + '), templateItem: cp.key, seasonId: seasonId, status: 'inactive', startDate: cp.start, endDate: cp.end, schedule: opensOn(cid, cp.start, r.end), taskIds: taskIds, projectIds: [], jobIds: [], assignedTo: [cohort.name], rewardBadges: [], xcReward: 0, fineTaxIds: [], links: [], attachments: [], createdBy: by, updatedAt: now });
+            out.checkpoints.push({ skipCompletionApproval: false, id: cid, name: 'Checkpoint ' + cp.letters.join(' + '), templateItem: cp.key, seasonId: seasonId, status: 'inactive', startDate: cp.start, endDate: cp.end, schedule: opensOn(cid, cp.start, r.end), taskIds: taskIds, projectIds: [], jobIds: [], assignedTo: [cohort.name], rewardBadges: [], xcReward: 0, fineTaxIds: [], links: [], attachments: [], createdBy: by, updatedAt: now });
         });
         return out;
     }
@@ -169,16 +191,17 @@
             return s.active ? s.name + ' is open now for this cohort. Close it first, or pick a later start.' : s.name + ' is set to open by itself for this cohort on ' + day(s.opens) + '. Turn that off first.';
         }).concat(r.offbeat.map(function (s) { return s.name + ' runs ' + day(s.start) + ' to ' + day(s.end) + '. This date starts partway through it, so the weeks would not line up.'; }), r.warnings);
         var beside = r.beside.map(function (s) { return s.name + (s.cohorts.length ? ' (' + s.cohorts.join(', ') + ')' : '') + ', on the same ten weeks'; });
+        var later = r.noCourse.map(function (n) { return 'The ' + n + ' course is not on the Core Pathways map yet, so its turn-ins would have no course button.'; });
         return '<div class="mc-card" id="mc-guide-effects"><div class="mc-card-title">What starting this season would do</div><div style="display:flex;gap:24px;flex-wrap:wrap;">' +
             col('Create, as new records', ['1 season and 5 checkpoints', plural(r.projects, 'project'), plural(r.turnIns, 'turn-in task') + ', with no rewards set', plural(r.support, 'supporting task') + ', copied']) +
             col('Leave as they are', [plural(r.kept.seasons, 'season') + ' and ' + plural(r.kept.checkpoints, 'checkpoint'), plural(r.kept.tasks, 'task'), plural(r.kept.submissions, 'submission') + ', with their grades and rewards']) +
-            (beside.length ? col('Run beside', beside) : '') + (stop.length ? col('Settle first', stop) : '') + '</div></div>';
+            (beside.length ? col('Run beside', beside) : '') + (stop.length || later.length ? col('Settle first', stop.concat(later)) : '') + '</div></div>';
     }
 
     function draw(body) {
         // These lists are Mission Control's own, in preview.html.
-        /* global mcSeasons, mcTasks, mcCheckpoints, mcProjects, mcCohortGroups, mcSaveData, _mcCloudPulledOnce, mcIsHost, activeSession */
-        var live = { seasons: mcSeasons, tasks: mcTasks, checkpoints: mcCheckpoints, projects: mcProjects, groups: mcCohortGroups };
+        /* global mcSeasons, mcTasks, mcCheckpoints, mcProjects, mcCohortGroups, mcGetPathwayCatalog, mcSaveData, _mcCloudPulledOnce, mcIsHost, activeSession */
+        var live = { seasons: mcSeasons, tasks: mcTasks, checkpoints: mcCheckpoints, projects: mcProjects, groups: mcCohortGroups, pathways: mcGetPathwayCatalog() };
         var today = new Date().toISOString().slice(0, 10), shared = sharedStarts(mcSeasons, today);
         if (!own && shared.indexOf(start) === -1) { start = shared[0] || ''; own = !start; }
         var r = plan(loaded, seasonKey, start, live, today, group());

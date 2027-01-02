@@ -30,6 +30,19 @@ The season and its five checkpoints close as `completed` the day after the last 
 
 Each start makes a new season, five checkpoints, its projects and its tasks, all with new ids. Work named in `copyFrom`, `copyTurnInFrom` and `copySupportFrom` is copied. The original is never moved, renamed or edited, so its submissions, grades and rewards stay with it. This is also what lets the same template run again later. New ids come from the season, start date and cohort, so the same start cannot be made twice for one cohort. Each turn-in's name begins with its letter, such as `Zeta: ...`, because modules send players to "the Zeta task". Only content is copied: no submissions, completions, rewards, owners or dates.
 
+A player's task page shows a task's description and links, but not its `subtasks`. So `build()` writes the steps into the description as a numbered list, adds their links to the task's links, and leaves `subtasks` empty.
+
+## BrandBuilder: the template's own words
+
+The live BrandBuilder and SparkLab records were written for one class. They send players to Google Classroom, run on fixed dates, and have steps with no link. The live records stay as they are. New seasons use the template's words instead.
+
+- `wording` in `map.json` holds the text, steps and links for a turn-in (by template id) or a copied supporting task (by its old id). `about` on a project replaces its description. `links` holds each address once. The text follows the draft official guide.
+- **Turning in.** Every turn-in says what to hand in, on its own PFLX page.
+- **Phase 1 race.** The time saved with the turn-in (`submissions[].date`) decides it. The host reads it in Approvals and pays the prizes. Nothing pays them automatically. A new turn-in replaces one that came back, so its time counts. That time comes from the player's device.
+- **Approval.** New projects and checkpoints set `skipCompletionApproval` to false. The live BrandBuilder project has it on.
+- **Course.** `course` on a project names its Core Pathways node. `build()` puts `pathwayId` and `pathwayNodeId` on the turn-ins, which gives the player the Launch button, but only when Mission Control's copy of the map has that node. Otherwise the page lists the course under Settle first. Leave `pathway` on the project empty: Core Pathways would list its tasks on every node.
+- **Moved.** Merging three ideas into one is now Iota work. Self Evaluation is now part of Final Reload in Omega, after Launch Day. The task that sent players to another board for SparkLab is not copied.
+
 Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move their tasks, and attach their rewards (Beta Tester on Zeta, BrandBuilder and Portfolio Developer on Omega) to different work.
 
 ## Before go-live
@@ -41,7 +54,9 @@ Reusing the five hidden `cp-2027-*` checkpoints instead would rename them, move 
 5. Each new record carries its template id (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
 6. Set the rewards. Every new season, checkpoint, project and task starts with none.
 7. Set the template's `status` to `ready`, bump `PFLX_PATCH`, and try one start on test data first.
-8. Merge x-live PR 3 at the same time as the template goes live, not before. Until then the fallback season's Gamma checkpoint would show Digital Citizen content.
+8. Put the five course nodes on the Core Pathways map first (portal PR 20, then PR 18): `pe-brandbuilder`, `pe-sparklab`, `pe-developers-workshop`, `pe-feedforward` and `pe-developers-workshop-2`. Then open Core Pathways once in PFLX, so Mission Control sees them. Turn-ins made before that have no Launch button. A node that is still locked for a player opens but cannot be started.
+9. Check that the Canva templates and AI helpers open, and can be copied, for someone outside ASB.
+10. Merge x-live PR 3 at the same time as the template goes live, not before. Until then the fallback season's Gamma checkpoint would show Digital Citizen content.
 
 ## One route for each grade
 
