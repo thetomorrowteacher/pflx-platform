@@ -32,7 +32,7 @@
 
 ## When a season ends
 
-The season and its five checkpoints close as `completed` the day after the last checkpoint ends. They never go back to `inactive`, because players cannot see inactive checkpoints, and someone returning in the next season may still have work to finish. A checkpoint stays open until the season ends, so its own end date is a deadline, not a lock.
+Each checkpoint closes as `completed` the day after its own deadline, and the season the day after its last checkpoint ends. They never go back to `inactive`, because players cannot see inactive checkpoints, and someone returning in the next season may still have work to finish. Unfinished work stays active through the next checkpoint, and then the player's campaign pauses: see [PROGRESS_RULES.md](PROGRESS_RULES.md). Make the two files `ready` together, because without the progress rules a closed checkpoint's work drops off reminders at once.
 
 ## Starting a season creates copies
 
