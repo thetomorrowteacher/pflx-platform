@@ -10,7 +10,11 @@
 ## Letters, seasons and dates
 
 - One letter is one checkpoint and lasts two weeks. Five letters make a ten-week season. There are four seasons: Alpha to Epsilon, Zeta to Lambda, Nu to Sigma, and Tau to Omega. Ennis set this on 2 January 2027. It replaced one letter a week, two letters a checkpoint and two seasons.
-- The template holds no dates. The first season suggests the start of any season that is set to open. Seasons 2 to 4 show "Not set yet" until a host picks a date. Cohorts running at the same time share a start date.
+- **Year plan.** `calendar` in `map.json` says when seasons run. Ennis set two things on 2 January 2027: Season 1 starts on the first Sunday in August, and the rotation begins this January with Season 3. `breakWeeks: 3` is Claude's suggestion. Change that one number and every later date moves. Four weeks is the most that fits before the next August, and the page warns if it is longer. Seasons run Sunday to Saturday.
+- This January's run is the exception: 25 January 2027 is a Monday and 4 April a Sunday. Those dates stay until Ennis decides.
+- With a three-week break: Season 3, 25 January to 4 April 2027. Season 4, 25 April to 3 July 2027. Season 1, 1 August to 9 October 2027. Season 2, 31 October 2027 to 8 January 2028. Season 3, 30 January to 8 April 2028. Season 4, 30 April to 8 July 2028. Season 1 again from 6 August 2028.
+- The seasons themselves hold no dates. Each one is offered its next run first, then the starts of the other runs, and a host can type another date. Cohorts running at the same time share a start date.
+- **Replays are not built.** Ennis has said that seasons after Season 1 also replay the earlier ones. The draft can already start several seasons on one date, one per cohort, but it does not work out which season a player belongs in.
 - Checkpoint keys are `s1-c1` to `s4-c5`, and each one is a single letter. In format v2 `s1-c1` meant Alpha and Beta together. Now it is Alpha. Season and Helm numbers can be built from the keys. Helm must not show them as ASBGV item numbers.
 - Projects have `letters` and turn-ins have `letter`. These replace `weeks` and `week`.
 - **A project across two seasons.** Developer's Workshop 2 covers Sigma (Season 3), then Tau and Chi (Season 4). It appears in both seasons with the same `key` and `part` 1 or 2. Each season makes its own project record, so each part is approved on its own and nothing has to stay open between seasons. Part 1 ends with the Exhibit Plan, and Part 2 starts from it. Both open the same course. Identify a project by season and key, not by key alone.
@@ -20,6 +24,7 @@
 ## Two cohorts at once
 
 - A new cohort can run Season 1 while another runs a later season. It starts at Alpha, on the same day the other cohort's ten weeks begin. A start partway through another cohort's ten weeks is refused.
+- A season cannot be started for PlayerPool. `pflxItemCohortsMatch` shows anything with that tag to every player.
 - A cohort cannot be in two seasons at once. A player who belongs to two cohorts could be, and then sees the season listed first.
 - The season banner, Season Portal, loot box, prize packs and home notices use the viewer's own season. Their own cohort's season wins over one open to every cohort. Hosts see every open season.
 - The loot box uses the signed-in player's record. It used `activeSession.playerId`, which sessions did not carry, so it fell back to the first player in the list.

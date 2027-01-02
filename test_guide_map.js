@@ -1,7 +1,7 @@
 // Season template: the plan matches Ennis's week list, plan() lays it on any start date, and the page renders read-only.
 // Usage: node test_guide_map.js   (set SHOTS=/dir to save screenshots)
 const fs = require('fs'), { chromium } = require('playwright');
-const { plan, build, blocker, sharedStarts } = require('./public/activity-guide/guide-map.js');
+const { plan, build, blocker, sharedStarts, calendar } = require('./public/activity-guide/guide-map.js');
 const map = JSON.parse(fs.readFileSync(__dirname + '/public/activity-guide/map.json', 'utf8'));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? 'PASS' : 'FAIL', m); };
 const uniq = a => new Set(a).size === a.length, keys = map.seasons.map(s => s.key);
@@ -15,7 +15,10 @@ ok(map.seasons.every(s => s.letters.every(l => s.projects.flatMap(p => p.turnIns
 ok(!guide.some(c => c.copySupportFrom.some(t => guide.some(d => d.copyTurnInFrom === t))), 'no supporting task is also a turn-in');
 ok(guide.every(c => c.steps.every((s, i) => s.id === `${c.id}.s${i + 1}`)), 'step ids follow file order');
 ok(!/\bCP\d|Checkpoint \d/.test(JSON.stringify(map)) && /unchanged/.test(map.otherTracks[0].status), 'ASBGV numbers are never used as template ids or names');
-ok(!/20\d\d-\d\d/.test(JSON.stringify(map)), 'no dates in the template');
+ok(!/20\d\d-\d\d/.test(JSON.stringify({ ...map, calendar: 0 })), 'the calendar holds the only date in the template');
+const yr = (m, n) => calendar(m, n).map(x => x.season + ' ' + x.start + ' ' + x.end), brk = n => ({ ...map, calendar: { ...map.calendar, breakWeeks: n } }), dow = d => new Date(d + 'T00:00:00Z').getUTCDay();
+ok(yr(map, 7).join() === 's3 2027-01-25 2027-04-04,s4 2027-04-25 2027-07-03,s1 2027-08-01 2027-10-09,s2 2027-10-31 2028-01-08,s3 2028-01-30 2028-04-08,s4 2028-04-30 2028-07-08,s1 2028-08-06 2028-10-14', 'the year plan: Season 3 this January, Season 1 from the first Sunday in August');
+ok([0, 1, 2, 3, 4].every(n => calendar(brk(n), 60).every((x, i) => !x.clash && (!i || dow(x.start) === 0 && dow(x.end) === 6) && (x.season !== 's1' || /-08-0[1-7]$/.test(x.start)))) && calendar(brk(5), 9).some(x => x.clash) && yr(brk(2), 2)[1] === 's4 2027-04-18 2027-06-26', 'one number changes the break; Sunday to Saturday for 15 years; five weeks is flagged as too long');
 const live = () => ({
   seasons: [{ id: 'old', name: 'PFLX Fall Forward', status: 'completed', startDate: '2026-10-04', endDate: '2026-12-05' },
     { id: 'season-2027-vision', name: 'From Vision to Reality', status: 'inactive', startDate: '2027-01-25', endDate: '2027-04-04', allCohorts: false, cohorts: ['Global Digital Intern'], schedule: [{ at: '2027-01-25', to: 'active', firedAt: null }] }],
@@ -76,6 +79,7 @@ const n1 = build(map, 's1', '2027-08-30', rich, neu, 'H', 1798800000000), n2 = b
 ok(uniq([...ids(b), ...ids(n1), ...ids(n2)]) && n1.tasks.every(t => t.cohortIds.join() === 'cg-new') && n2.tasks.every(t => t.cohortIds.join() === 'cg-seed-gdi'), 'two cohorts get separate records, even in the same season on the same date');
 ok(n2.tasks.find(t => t.templateItem === 'brandbuilder-1.t1').title.startsWith('Zeta: '), 'a turn-in name starts with its letter');
 const ready = { ...map, status: 'ready' }, free = plan(map, 's1', '2027-08-30', rich, '2027-01-01');
+ok(/every player/.test(blocker(ready, free, { id: 'cg-seed-playerpool', name: 'PlayerPool' }, rich, true)), 'a season cannot start for PlayerPool, which every player can see');
 ok(/draft/.test(blocker(map, free, gdi, rich, true)) && blocker(ready, free, gdi, rich, true) === '' && /already has a season/.test(blocker(ready, r, gdi, rich, true)) && /who/.test(blocker(ready, free, null, rich, true)) && /loading/.test(blocker(ready, free, gdi, rich, false)) && /already/.test(blocker(ready, free, gdi, { seasons: b.seasons }, true)), 'start is blocked for a draft, an overlap, no cohort, before sync, and a second time');
 ok([b.seasons[0], ...b.checkpoints].every(x => x.schedule.length === 2 && x.schedule[1].to === 'closed' && x.schedule[1].at === '2027-11-08') && /closed: 'completed'/.test(fs.readFileSync(__dirname + '/preview.html', 'utf8')), 'the season and every checkpoint close as completed the day after the season ends, never inactive');
 const src = fs.readFileSync(__dirname + '/preview.html', 'utf8');
@@ -110,18 +114,22 @@ const src = fs.readFileSync(__dirname + '/preview.html', 'utf8');
       if (u.startsWith('/public/activity-guide/')) return q.fulfill({ body: fs.readFileSync(__dirname + u), contentType: u.endsWith('.js') ? 'text/javascript' : 'application/json' });
       other.push(q.request().method() + u); return q.fulfill({ status: 404, body: '' });
     });
-    await p.goto('https://pflx.test/'); await p.evaluate(() => { document.getElementById('mc-panel-guidemap').classList.add('active'); mcRenderGuideMap(); });
+    await p.clock.setFixedTime('2027-01-02T12:00:00Z'); await p.goto('https://pflx.test/'); await p.evaluate(() => { document.getElementById('mc-panel-guidemap').classList.add('active'); mcRenderGuideMap(); });
     await p.getByText('did not load').waitFor(); broken = false; await p.getByRole('button', { name: 'Refresh' }).click(); await p.locator('[data-guide-checkpoint]').first().waitFor();
-    ok(await p.locator('[data-guide-season]').count() === 4 && await p.locator('[data-guide-checkpoint]').count() === 5 && /Alpha\n[^]*25 Jan 2027 to 7 Feb 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()), w + ': error, then Refresh shows five dated checkpoints');
+    ok(await p.locator('[data-guide-season]').count() === 4 && await p.locator('[data-guide-checkpoint]').count() === 5 && /Alpha\n[^]*1 Aug 2027 to 14 Aug 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()), w + ': error, then Refresh shows five dated checkpoints');
     ok(!await p.evaluate(() => window.__xss) && !errs.length && !other.filter(x => !/favicon/.test(x)).length, w + ': names escaped, no errors, no other requests ' + errs + other);
     await p.evaluate(() => { mcSeasons[1].name = 'From Vision to Reality'; mcRenderGuideMap(); });
+    const yc = await p.locator('#mc-guide-year').innerText();
+    ok(/Season 3\n25 Jan 2027 to 4 Apr 2027\nSeason 4\n25 Apr 2027 to 3 Jul 2027\nSeason 1\n1 Aug 2027 to 9 Oct 2027/.test(yc) && /3-week break between seasons is a suggestion/.test(yc) && /25 Jan 2027 runs Monday to Sunday/.test(yc), w + ': the year plan lists the runs, and says the break is a suggestion');
+    await p.getByLabel('Season start').selectOption('2027-01-25');
+    ok(/25 Jan 2027, when Season 3 starts/.test(await p.locator('#mc-guide-shared option:checked').innerText()) && /25 Jan 2027 to 7 Feb 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()), w + ': Season 1 can also start beside another season');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/season1-${w}.png`, fullPage: true });
     await p.getByLabel('Season start').selectOption({ label: 'New start date' });
     await p.locator('#mc-guide-start').fill('2027-08-30'); await p.locator('#mc-guide-start').dispatchEvent('change');
     ok(/30 Aug 2027 to 12 Sept? 2027/.test(await p.locator('[data-guide-checkpoint]').first().innerText()) && await p.evaluate(() => document.activeElement.id) === 'mc-guide-start', w + ': a new start date moves every checkpoint, keeps focus');
     ok(await p.getByRole('button', { name: 'Start this season' }).isDisabled(), w + ': start button is off in the draft');
     await p.getByRole('button', { name: 'Season 4' }).click();
-    ok(await p.locator('#mc-guide-shared').inputValue() === 'unset' && /weeks 1 and 2/.test(await p.locator('[data-guide-checkpoint="s4-c1"]').innerText()) && /Part 2/.test(await p.locator('[data-guide-checkpoint="s4-c1"]').innerText()), w + ': a later season has no date until a host picks one');
+    ok(await p.locator('#mc-guide-shared').inputValue() === '2027-04-25' && /25 Apr 2027 to 8 May 2027/.test(await p.locator('[data-guide-checkpoint="s4-c1"]').innerText()) && /Part 2/.test(await p.locator('[data-guide-checkpoint="s4-c1"]').innerText()), w + ': a later season takes its own date from the year plan');
     await p.locator('[data-guide-toggle="s4-c4"]').click(); await p.locator('[data-guide-suggested="creators-showdown.t2"] summary').click();
     ok(await p.locator('[data-guide-suggested]').count() === 1 && await p.getByText('Do the launch check.').isVisible() && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': a host can read the suggested instructions, marked as suggested');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/suggested-${w}.png`, fullPage: true });
