@@ -11,8 +11,8 @@
 
 - One letter is one checkpoint and lasts two weeks. Five letters make a ten-week season. There are four seasons: Alpha to Epsilon, Zeta to Lambda, Nu to Sigma, and Tau to Omega. Ennis set this on 2 January 2027. It replaced one letter a week, two letters a checkpoint and two seasons.
 - **Year plan.** `calendar` in `map.json` says when seasons run. Ennis set two things on 2 January 2027: Season 1 starts on the first Sunday in August, and the rotation begins this January with Season 3. `breakWeeks: 3` is Claude's suggestion. Change that one number and every later date moves. Four weeks is the most that fits before the next August, and the page warns if it is longer. Seasons run Sunday to Saturday.
-- This January's run is the exception. It goes from Monday 25 January to Sunday 4 April 2027, because the marketing already says 25 January (Ennis, 2 January 2027). Its checkpoints open 25 January, 8 February, 22 February, 8 March and 22 March.
-- With a three-week break: Season 3, 25 January to 4 April 2027. Season 4, 25 April to 3 July 2027. Season 1, 1 August to 9 October 2027. Season 2, 31 October 2027 to 8 January 2028. Season 3, 30 January to 8 April 2028. Season 4, 30 April to 8 July 2028. Season 1 again from 6 August 2028.
+- This January, only Alpha starts on a Monday, because the marketing already says 25 January (Ennis, 2 January 2027): Alpha 25 January to 6 February, Beta 7 to 20 February, Gamma 21 February to 6 March, Delta 7 to 20 March, Epsilon 21 March to Saturday 3 April. The ranges are worked out from Ennis's words. `plan()` does this for any start that is not a Sunday: the first checkpoint is shorter and the rest run Sunday to Saturday.
+- With a three-week break: Season 3, 25 January to 3 April 2027. Season 4, 25 April to 3 July 2027. Season 1, 1 August to 9 October 2027. Season 2, 31 October 2027 to 8 January 2028. Season 3, 30 January to 8 April 2028. Season 4, 30 April to 8 July 2028. Season 1 again from 6 August 2028.
 - The seasons themselves hold no dates. Each one is offered the runs that open its letters, and a host can type another date. Cohorts running at the same time share a start date.
 - **Working defaults, not approved by Ennis yet.** On 25 January everyone starts at Alpha and only Season 1's letters open (`firstRun.opens`). Replays begin with the 25 April run. From then on every run opens all four seasons, August and October included, and a host starts only those that have players. Breaks are three weeks. Each checkpoint has a 200 XC minimum and a 100 XC fine (PR 31).
 - **Replays are not built.** The draft can already start several seasons on one date, one per cohort, but it does not work out which season a player belongs in.
@@ -60,7 +60,7 @@ Beta (the Alter Ego Brand Board) and the nine turn-ins in Digital Citizen, Pitch
 ## Before go-live
 
 1. Do the live change below. Without it the same cohort has two seasons open together.
-2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today. Its dates already match.
+2. Point the internship program (`pgm-1786552900931`) at the new season. It points at `season-2027-vision` today. Change its end date to 3 April.
 3. Update or remove **Scaffold 10-Week Program**. `pflxScaffoldProgram` deletes an inactive checkpoint that has no tasks, projects or jobs in its own lists when its name contains a retired letter. The match is on any part of the name, so `eta` also matches Beta and Zeta. Every new checkpoint must also list its tasks in `taskIds`.
 4. Choose a start date in the future. Scheduled openings that are already due fire at once, and an open checkpoint past its end date applies late fines.
 5. Each new record carries its template id (`templateItem`, such as `sparklab.t1`). This is a new field, so check that the task form and cloud sync keep it.
@@ -82,10 +82,10 @@ Checked by reading only on 2 January 2027. Nothing live has changed. Nine old re
 | 8 March | checkpoint `cp-2027-zeta` |
 | 22 March | checkpoint `cp-2027-omega` |
 
-Ennis agreed on 1 January to turn off the season's and checkpoints' openings once the template is ready. The three projects were not part of that question, so they need a yes.
+Ennis agreed on 1 January to turn off the season's and checkpoints' openings once the template is ready. The three projects and the new dates were not part of that question, so they need a yes.
 
-- **New template.** Clear the scheduled opening on all nine. They stay hidden. Then start Season 1 for Global Digital Intern on 25 January, and do step 2. The season must exist before 00:00 UTC on 25 January.
-- **Fallback, if the template or the release is not ready.** No release is needed. Leave the three openings on 25 January and clear the six from 8 February on, before 00:00 UTC on 8 February. Players then see the old Alpha, which includes the Brand Board that the new plan puts in Beta.
+- **New template.** Clear the scheduled opening on all nine. They stay hidden, so their old dates don't matter. Then start Season 1 for Global Digital Intern on 25 January, and do step 2. The season must exist before 00:00 UTC on 25 January.
+- **Fallback, if the template or the release is not ready.** No release is needed. Leave the three openings on 25 January and clear the six from 8 February on. End Alpha on a Saturday: `cp-2027-alpha` ends 6 February, The Alter Ego and its six tasks are due 6 February, and the season and the program end 3 April. That is 16 records. Do the dates before 6 February and the openings before 00:00 UTC on 8 February. Players then see the old Alpha, which includes the Brand Board that the new plan puts in Beta.
 - **How.** Save a copy of the records first. Edit each one in Mission Control, so it gets a real `updatedAt`. Do not write them by SQL. Clearing the season's opening in its form also drops its 11 April closing entry.
 - **Then sync every host device.** Open PFLX once on each. A device that still holds the old copy can fire an opening anyway, and its newer timestamp wins the merge. Check again on the morning of 25 January.
 - **Undo.** Put the saved dates and openings back. An opening whose date has passed fires at once. To hide a new season that has started, set the season, its checkpoints and its projects to Inactive; turn-ins are kept.

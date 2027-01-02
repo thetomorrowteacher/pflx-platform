@@ -31,6 +31,10 @@
         return running(seasons).map(function (s) { return s.start; }).filter(function (d, i, all) { return d > today && all.indexOf(d) === i; }).sort();
     }
 
+    // Pure: the Sunday a date's week begins on. Checkpoints run Sunday to Saturday, so a season that
+    // starts on another day has a shorter first checkpoint and the rest keep to the week.
+    function weekOf(iso) { return addDays(iso, -new Date(iso + 'T00:00:00Z').getUTCDay()); }
+
     // Pure: the next `count` season runs of the yearly rotation, from the template's calendar.
     // opens = the seasons whose letters run then: the first run has its own list, later runs have all four.
     // Season 1 always starts on the first Sunday in August. Every other season starts on the
@@ -40,7 +44,7 @@
         var c = template.calendar, keys = template.seasons.map(function (s) { return s.key; }), out = [], i = keys.indexOf(c.firstRun.season), start = c.firstRun.start, prev = null;
         function sunday(iso) { return addDays(iso, (7 - new Date(iso + 'T00:00:00Z').getUTCDay()) % 7); }
         while (out.length < count) {
-            var s = template.seasons[i], end = addDays(start, s.letters.length * 14 - 1);
+            var s = template.seasons[i], end = addDays(weekOf(start), s.letters.length * 14 - 1);
             out.push({ season: s.key, name: s.name, start: start, end: end, opens: !prev && c.firstRun.opens || keys, clash: !!prev && start <= prev });
             prev = end; i = (i + 1) % keys.length;
             start = i ? sunday(addDays(end, Math.max(1, c.breakWeeks * 7))) : sunday(start.slice(0, 4) + '-08-01');
@@ -54,12 +58,12 @@
     function plan(template, seasonKey, start, live, today, cohort) {
         var season = template.seasons.filter(function (s) { return s.key === seasonKey; })[0];
         var dated = validDate(start), i, liveSeasons = live.seasons || [], liveTasks = live.tasks || [];
-        var out = { season: season, start: dated ? start : '', end: dated ? addDays(start, season.letters.length * 14 - 1) : '', checkpoints: [], projects: season.projects.length, turnIns: 0, support: 0, warnings: [], overlaps: [], beside: [], offbeat: [] };
+        var out = { season: season, start: dated ? start : '', end: dated ? addDays(weekOf(start), season.letters.length * 14 - 1) : '', checkpoints: [], projects: season.projects.length, turnIns: 0, support: 0, warnings: [], overlaps: [], beside: [], offbeat: [] };
         // One letter is one two-week checkpoint.
         for (i = 0; i < season.letters.length; i++) {
             out.checkpoints.push({
                 key: season.key + '-c' + (i + 1), number: i + 1, letter: season.letters[i],
-                start: dated ? addDays(start, i * 14) : '', end: dated ? addDays(start, i * 14 + 13) : '', projects: [], turnIns: 0
+                start: !dated ? '' : i ? addDays(weekOf(start), i * 14) : start, end: dated ? addDays(weekOf(start), i * 14 + 13) : '', projects: [], turnIns: 0
             });
         }
         out.checkpoints.forEach(function (cp) {
@@ -209,7 +213,7 @@
         var c = loaded.calendar, clash = runs.filter(function (x) { return x.clash; })[0];
         return '<div class="mc-card" id="mc-guide-year"><div class="mc-card-title">Year plan</div><ul style="list-style:none;margin:0;padding:0;display:flex;gap:12px 24px;flex-wrap:wrap;font-size:13px;line-height:1.5;">' +
             runs.map(function (x) { return '<li><strong>' + esc(x.name) + '</strong>' + muted(day(x.start) + ' to ' + day(x.end)) + muted('Opens ' + (x.opens.length === loaded.seasons.length ? 'all four seasons' : x.opens.map(function (k) { return loaded.seasons.filter(function (s) { return s.key === k; })[0].name; }).join(', ') + ' letters only')) + '</li>'; }).join('') + '</ul>' +
-            '<div style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">Season 1 starts on the first Sunday in August. Which seasons open together is a working default, not approved yet. ' + esc('Every season after the ' + day(c.firstRun.start) + ' start runs Sunday to Saturday. ' + (c.replaysBuilt ? '' : 'Running seasons side by side for each player is not built yet. ') + 'The ' + c.breakWeeks + '-week break between seasons is ' + (c.breakSuggested ? 'a suggestion.' : 'set.') +
+            '<div style="font-size:13px;color:rgba(255,255,255,0.7);margin-top:12px;">Season 1 starts on the first Sunday in August. Which seasons open together is a working default, not approved yet. ' + esc('Checkpoints run Sunday to Saturday. A season that starts on another day, like ' + day(c.firstRun.start) + ', has a shorter first checkpoint. ' + (c.replaysBuilt ? '' : 'Running seasons side by side for each player is not built yet. ') + 'The ' + c.breakWeeks + '-week break between seasons is ' + (c.breakSuggested ? 'a suggestion.' : 'set.') +
             (clash ? ' The break is too long: ' + clash.name + ' would start before the last season ends.' : '')) + '</div></div>';
     }
 
