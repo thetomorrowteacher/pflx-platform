@@ -8,8 +8,9 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import {
   CODE_TTL_MS, RESEND_COOLDOWN_MS, MAX_ATTEMPTS,
   normalizeEmail, isValidEmail, maskEmail, generateCode, hashCode,
-  timingSafeEqual, rateLimitDecision, findRosterMatch, attemptDecision,
+  timingSafeEqual, rateLimitDecision, findRosterMatch, attemptDecision, buildClaimEmail,
 } from "./logic.ts";
+import { withAccounts } from "../_shared/accounts.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -31,7 +32,7 @@ async function loadRoster(sb: ReturnType<typeof db>) {
   const { data, error } = await sb.from("app_data").select("data").eq("key", "pflx_mc_players").maybeSingle();
   if (error || !data) return [];
   const d = (data as any).data;
-  return Array.isArray(d) ? d : (d && Array.isArray(d.items) ? d.items : []);
+  return await withAccounts(sb, Array.isArray(d) ? d : (d && Array.isArray(d.items) ? d.items : []));
 }
 
 function randomSalt() {
@@ -48,14 +49,8 @@ async function sendMail(to: string, name: string, code: string) {
     connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: user, password: pass } },
   });
   try {
-    const safeName = String(name || "Player").replace(/[<>&]/g, "");
-    await client.send({
-      from: `PFLX <${user}>`,
-      to,
-      subject: `Your PFLX claim code: ${code}`,
-      content: `Hi ${safeName},\n\nYour PFLX account claim code is ${code}\n\nIt expires in 10 minutes. After you enter it you will be asked to choose your own new PIN.\n\nIf you did not request this, you can ignore this email.\n\n- PFLX`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:420px"><p>Hi ${safeName},</p><p>Your PFLX account claim code is</p><p style="font-size:32px;letter-spacing:8px;font-weight:bold;margin:12px 0">${code}</p><p>It expires in 10 minutes. After you enter it you will be asked to choose your own new PIN.</p><p style="color:#666">If you did not request this, you can ignore this email.</p><p>- PFLX</p></div>`,
-    });
+    const mail = buildClaimEmail(name, code);
+    await client.send({ from: `Prototype FLX <${user}>`, to, subject: mail.subject, content: mail.text, html: mail.html });
     return "ok";
   } catch (e) {
     console.error("smtp_failed", String((e as Error)?.message || e));
