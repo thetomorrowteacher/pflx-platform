@@ -11984,6 +11984,7 @@
                                     <button class="mc-subtab" data-mc-approval="rejected" onclick="mcApprovalTab('rejected')">Rejected</button>
                                 </div>
                                 <div class="mc-stat-grid" id="mc-approval-stats"></div>
+                                <div id="mc-story-queue"></div>
                                 <div id="mc-approvals-list" style="display:flex;flex-direction:column;gap:12px;"></div>
                             </div>
 
@@ -16792,7 +16793,11 @@
                         var m2 = h.match(/[#&]d=([^&]+)/);
                         if (m2) {
                             var json = atob(decodeURIComponent(m2[1]).replace(/-/g,'+').replace(/_/g,'/'));
-                            return JSON.parse(decodeURIComponent(escape(json)));
+                            var inLink = JSON.parse(decodeURIComponent(escape(json)));
+                            // Stories need a host's yes, so they only come from the published page, never from a link.
+                            (Array.isArray(inLink.projects) ? inLink.projects : []).forEach(function (p) { if (p) delete p.story; });
+                            delete inLink.about;
+                            return inLink;
                         }
                     } catch(e) { console.warn('[PFLX Public] hash decode failed', e); }
                     return null;
@@ -25553,6 +25558,7 @@
                 var sb = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
                 if (!sb) return;
                 _pflxFeedsFetchedAt = Date.now();
+                pflxPullStoryReviews();
                 sb.from('app_data').select('key, data').in('key', ['submissions', 'trades', 'pflx_mc_reward_requests'])
                   .then(function (res) {
                     if (!res || !res.data) return;
@@ -25812,6 +25818,9 @@
                 });
             } catch (e) {}
 
+            // 6. Portfolio stories waiting for a host. Read one at a time, so no checkbox and no bulk approve.
+            try { items = items.concat(pflxStoryReviewItems()); } catch (e) {}
+
             // Sort newest-first
             items.sort(function (a, b) {
                 return new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0);
@@ -25832,7 +25841,7 @@
             // approve/deny them together, or approve everything at once. There
             // is no ordering rule anywhere: every pending item stands alone and
             // can be resolved in any order.
-            var selectable = items.filter(function (it) { return it.kind !== 'trade'; }).length;
+            var selectable = items.filter(function (it) { return it.kind !== 'trade' && it.kind !== 'story'; }).length;
             var toolbar = selectable > 0
                 ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;margin-bottom:10px;background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.2);border-radius:8px;">' +
                     '<button onclick="homeApprovalSelectAll(true)" style="padding:5px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.7);border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:0.05em;">SELECT ALL</button>' +
@@ -25848,7 +25857,7 @@
 
             // Render up to 10 — full list lives in MC Approvals tab
             listEl.innerHTML = toolbar + items.slice(0, 10).map(function (it) {
-                var icon = it.kind === 'reward' ? '🎯' : it.kind === 'coinsub' ? '🏅' : it.kind === 'trade' ? '🔁' : it.kind === 'arena' ? '🎮' : '📋';
+                var icon = it.kind === 'reward' ? '🎯' : it.kind === 'coinsub' ? '🏅' : it.kind === 'trade' ? '🔁' : it.kind === 'arena' ? '🎮' : it.kind === 'story' ? '📖' : '📋';
                 var color = it.kind === 'reward' ? '#a78bfa' : it.kind === 'coinsub' ? '#f5c842' : it.kind === 'trade' ? '#3b82f6' : it.kind === 'arena' ? '#ec4899' : '#00d4ff';
                 var dataKind = it.kind;
                 var dataId = String(it.id || '').replace(/'/g, '');
@@ -25859,7 +25868,7 @@
                 var fileHtml = it.file
                     ? '<span style="font-size:12px;color:#a78bfa;margin-right:8px;">📎 ' + escapeHtml(it.file) + '</span>'
                     : '';
-                var checkbox = it.kind !== 'trade'
+                var checkbox = it.kind !== 'trade' && it.kind !== 'story'
                     ? '<input type="checkbox" data-appr="' + selKey + '" onchange="homeApprovalToggle(this)" onclick="event.stopPropagation()" style="width:16px;height:16px;accent-color:#22c55e;cursor:pointer;flex-shrink:0;margin-top:2px;">'
                     : '';
                 return '<div style="padding:12px 14px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid ' + color + '33;">' +
@@ -25877,6 +25886,8 @@
                         ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
                             '<button onclick="try{navigateTo(\'xcoin\')}catch(e){}" style="padding:7px 14px;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.45);color:#6cb2ff;border-radius:6px;font-family:\'Share Tech Mono\',monospace;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;">⇲ REVIEW IN X-COIN</button>' +
                           '</div>'
+                        : it.kind === 'story'
+                        ? '<button type="button" onclick="pflxOpenStoryReview(\'' + escapeHtml(dataId) + '\')" style="min-height:44px;padding:7px 16px;background:rgba(139,92,246,0.14);border:1px solid rgba(139,92,246,0.5);color:#cdbcff;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;">Read and answer</button>'
                         : '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
                             '<button onclick="pflxHomeResolve(\'approve\',\'' + dataKind + '\',\'' + escapeHtml(dataId) + '\')" style="padding:7px 14px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;border-radius:6px;font-family:\'Share Tech Mono\',monospace;font-size:12px;font-weight:800;letter-spacing:0.06em;cursor:pointer;">✓ APPROVE</button>' +
                             '<button onclick="pflxHomeResolve(\'deny\',\'' + dataKind + '\',\'' + escapeHtml(dataId) + '\')" style="padding:7px 14px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.4);color:#ef4444;border-radius:6px;font-family:\'Share Tech Mono\',monospace;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;">✗ DENY</button>' +
@@ -25906,6 +25917,7 @@
         window.pflxOpenApprovalSource = function (kind, id) {
             try {
                 if (kind === 'trade') { try { navigateTo('xcoin'); } catch (e) {} return; }
+                if (kind === 'story') { pflxOpenStoryReview(id); return; }
                 if (typeof navigateTo === 'function') navigateTo('mission-control');
                 if (kind === 'task' || kind === 'tasksub') {
                     var tid = String(id).split('::')[0];
@@ -60402,6 +60414,7 @@ function ppRenderCheckpoints(el) {
 
             var list = document.getElementById('mc-approvals-list');
             if (!list) return;
+            try { pflxRenderStoryQueue(); pflxPullStoryReviews(); } catch (e) {}
 
             // Build unified approval items
             var items = [];
@@ -67378,6 +67391,7 @@ RESPONSE RULES:
         // ── Main Render ──────────────────────────────────────────────
         function portfolioRender() {
             if (!activeSession) return;
+            portfolioPullReview();
             const data = portfolioLoadData();
             const user = portfolioGetUserData();
 
@@ -67785,7 +67799,8 @@ RESPONSE RULES:
                 return;
             }
             if (empty) empty.style.display = 'none';
-            grid.innerHTML = (showCanvaPlaceholder ? portfolioCanvaPlaceholderCard() : '') + projects.map((p, i) => `
+            const aboutLine = portfolioReviewLine('about', data.about);
+            grid.innerHTML = (aboutLine ? `<div style="grid-column:1/-1;"><b style="color:#f0f0ff;font-size:14px;">Character and brand slides</b>${aboutLine.replace('margin:0 0 10px', 'margin:2px 0 0')}</div>` : '') + (showCanvaPlaceholder ? portfolioCanvaPlaceholderCard() : '') + projects.map((p, i) => `
                 <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:20px;position:relative;transition:border-color .2s;" onmouseover="this.style.borderColor='rgba(0,240,255,0.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.07)'">
                     ${portfolioEditMode ? `<button onclick="portfolioRemoveProject(${i})" style="position:absolute;top:10px;right:10px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#ef4444;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2;">&#x2715;</button>` : ''}
                     ${portfolioRenderProjectMedia(p)}
@@ -68166,9 +68181,9 @@ RESPONSE RULES:
         // has `privateBio` in it (portfolioLoadData's own defaults include
         // it) since it was never built to be shown to anyone but the owner
         // until now.
-        function pflxSanitizePortfolioForViewing(data) {
-            var d = data || {};
-            return {
+        // `items` are the approved stories (portfolioReviewRow). Hosts see every story; other players only approved ones.
+        function pflxSanitizePortfolioForViewing(data, items) {
+            var d = data || {}, out = {
                 bio: d.bio || '',
                 tagline: d.tagline || '',
                 banner: d.banner || '',
@@ -68176,6 +68191,7 @@ RESPONSE RULES:
                 projects: portfolioShownProjects(d.projects),
                 about: portfolioShown(d.about) || null
             };
+            return pflxViewerIsHost() ? out : portfolioOnlyApproved(out, items);
         }
 
         // Fetch a player's LIVE portfolio data (not the Publish snapshot) by
@@ -68247,7 +68263,12 @@ RESPONSE RULES:
                 overlay.innerHTML = '<div style="background:#12121c;border:1px solid rgba(255,255,255,0.15);border-radius:16px;padding:28px;max-width:340px;text-align:center;color:rgba(255,255,255,0.6);font-family:\'Jura\',sans-serif;">Couldn\'t find that player.<br><button onclick="pflxClosePortfolioModal()" style="margin-top:14px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;padding:8px 18px;border-radius:8px;cursor:pointer;">Close</button></div>';
                 return;
             }
-            var data = pflxSanitizePortfolioForViewing(result.data);
+            var review = null;
+            if (!pflxViewerIsHost() && Object.keys(portfolioStoryItems(result.data || {})).length) {
+                try { review = await portfolioCloud(portfolioReviewRow(portfolioBrandSlug(player.brand || player.brandName || player.name))); } catch (e) {}
+                if (_pflxPortfolioModalEl !== overlay) return;
+            }
+            var data = pflxSanitizePortfolioForViewing(result.data, review && review.items);
             overlay.innerHTML =
                 '<button onclick="pflxClosePortfolioModal()" style="position:fixed;top:22px;right:26px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.25);color:#fff;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:16px;z-index:2;">✕</button>' +
                 '<div style="background:#0a0a12;border:1px solid rgba(0,240,255,0.2);border-radius:20px;max-width:960px;width:94%;max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.6);padding:32px 28px 40px;">' +
@@ -70208,10 +70229,156 @@ RESPONSE RULES:
         function portfolioStoryBar(p, i) {
             if (!p) return '';
             const b = 'min-height:44px;padding:8px 16px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;';
+            const line = p.story ? portfolioReviewLine(portfolioReviewKey(p), p.story) : '';
             const see = p.story ? `<button type="button" onclick="portfolioViewStory(${i}, true)" style="${b}border:1px solid rgba(0,240,255,0.4);background:rgba(0,240,255,0.1);color:#d9fbff;">See the full story</button>` : '';
             const edit = portfolioEditMode ? `<button type="button" onclick="portfolioEditStory(${i})" style="${b}border:1px solid rgba(139,92,246,0.5);background:rgba(139,92,246,0.14);color:#cdbcff;">${p.story ? 'Edit project' : 'Edit and tell the full story'}</button>` : '';
-            return see || edit ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">${see}${edit}</div>` : '';
+            return line + (see || edit ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">${see}${edit}</div>` : '');
         }
+        // ── Story approval: a host says yes before a story goes public ──
+        // One cloud row per student, pflx_story_review_<slug>: items[key] = { title, status: pending|approved|returned,
+        // sent: what the student asked for, ok: the version a host approved, note, askedAt, by, at }.
+        // Only approved parts reach the public page and the profile viewer. A part that changed keeps its
+        // approved version until the new one is approved; a part the student hid or emptied goes at once.
+        function portfolioSame(a, b) { // the cloud does not keep the order of keys
+            const s = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, n) => (o[n] = x[n], o), {}) : x);
+            return s(a ?? null) === s(b ?? null);
+        }
+        function portfolioHasWords(v) { return v && typeof v === 'object' ? Object.values(v).some(portfolioHasWords) : v !== undefined && v !== null && v !== false && String(v).trim() !== ''; }
+        function portfolioApprovedPart(now, ok) {
+            const out = {};
+            Object.keys(now || {}).forEach(k => { if (ok && portfolioHasWords(now[k]) && portfolioHasWords(ok[k])) out[k] = ok[k]; });
+            return Object.keys(out).length ? out : null;
+        }
+        function portfolioReviewKey(p) { return String(p.addedAt || p.title || ''); }
+        function portfolioStoryItems(d) { // everything that needs a yes, with hidden parts left out
+            const out = {};
+            (d.projects || []).forEach(p => { const s = p && p.story && portfolioShown(p.story); if (portfolioHasWords(s)) out[portfolioReviewKey(p)] = { title: p.title || 'Project', cover: p.coverImage || '', story: s }; });
+            const about = d.about && portfolioShown(d.about); if (portfolioHasWords(about)) out.about = { title: 'Character and brand', story: about };
+            return out;
+        }
+        function portfolioOnlyApproved(d, items) { // d: a snapshot or viewer copy
+            const ok = k => ((items || {})[k] || {}).ok;
+            return { ...d,
+                projects: (d.projects || []).map(p => { if (!p || !p.story) return p; const q = { ...p }, s = portfolioApprovedPart(portfolioShown(p.story), ok(portfolioReviewKey(p))); if (s) q.story = s; else delete q.story; return q; }),
+                about: portfolioApprovedPart(portfolioShown(d.about), ok('about')) };
+        }
+        function portfolioReviewRow(slug) { return 'pflx_story_review_' + String(slug).toLowerCase(); }
+        async function portfolioCloud(key, data) { // read, or write when data is given; throws when the cloud says no
+            const c = window.pflxSupabase && window.pflxSupabase(); if (!c) throw new Error('no cloud');
+            const t = c.from('app_data'), r = data === undefined ? await t.select('data').eq('key', key).maybeSingle() : await t.upsert({ key, data, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+            if (r && r.error) throw r.error;
+            return (r && r.data && r.data.data) || null;
+        }
+        // Called by PUBLISH. Gives back the page that may go live, and how many stories wait for a host.
+        async function portfolioAskReview(snap, slug) {
+            const want = portfolioStoryItems(snap), host = pflxViewerIsHost();
+            if (host) return { snap, waiting: 0, returned: 0 };
+            const old = await portfolioCloud(portfolioReviewRow(slug)), was = (old && old.items) || {}, items = {}, now = new Date().toISOString();
+            let waiting = 0, returned = 0;
+            Object.keys(want).forEach(k => {
+                const w = want[k], i = { ...(was[k] || {}), title: w.title };
+                if (portfolioSame(portfolioApprovedPart(w.story, i.ok), w.story)) { i.status = 'approved'; delete i.sent; delete i.note; }
+                else if (i.status === 'returned' && i.sent && portfolioSame(i.sent.story, w.story)) returned++; // nothing changed since the host sent it back
+                else { if (i.status !== 'pending' || !i.sent || !portfolioSame(i.sent.story, w.story)) Object.assign(i, { status: 'pending', sent: w, askedAt: now, note: '' }); waiting++; }
+                items[k] = i;
+            });
+            const me = activeSession || {}, row = { slug, playerId: me.id || '', brand: me.brand || me.name || '', cohort: me.cohort || '', items };
+            if (old || Object.keys(items).length) await portfolioCloud(portfolioReviewRow(slug), row);
+            window.__pfReview = row;
+            return { snap: portfolioOnlyApproved(snap, items), waiting, returned };
+        }
+        // The student's own status line on each project card.
+        function portfolioPullReview() {
+            if (!activeSession || pflxViewerIsHost() || Date.now() - (window.__pfReviewAt || 0) < 20000) return;
+            const slug = portfolioBrandSlug(activeSession.brand || activeSession.name);
+            window.__pfReviewAt = Date.now();
+            portfolioCloud(portfolioReviewRow(slug)).then(r => { if (r && !portfolioSame(r, window.__pfReview)) { window.__pfReview = r; portfolioRender(); } }, () => {});
+        }
+        function portfolioReviewLine(key, story) {
+            const r = window.__pfReview, me = activeSession;
+            if (!me || !portfolioHasWords(portfolioShown(story)) || pflxViewerIsHost()) return '';
+            const i = (r && r.slug === portfolioBrandSlug(me.brand || me.name) && r.items[key]) || {}, w = portfolioShown(story);
+            const t = portfolioSame(portfolioApprovedPart(w, i.ok), w) ? ['#4ade80', 'Approved. This story is on your public page.']
+                : i.sent && portfolioSame(i.sent.story, w) ? (i.status === 'returned' ? ['#f5c842', 'Your host asked for a change' + (i.note ? ': ' + i.note : '.') + ' Edit it, then publish again.'] : ['#f5c842', 'Waiting for your host to approve this story.'])
+                : ['#cdd6ff', 'Publish to send this story to your host.'];
+            return `<p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:${t[0]};overflow-wrap:anywhere;">${escapeHtml(t[1])}</p>`;
+        }
+
+        // The host's side: the list in Approvals, and a pop-up to read and answer.
+        window._pflxStoryRows = [];
+        function pflxStoryReviewItems() {
+            const out = [];
+            window._pflxStoryRows.forEach(r => { const all = Object.values((r && r.items) || {}).filter(i => i && i.status === 'pending' && i.sent); if (!all.length) return;
+                const cohort = _pflxPlayerCohortById(r.playerId) || r.cohort; if (_pflxApprovalEnforce() && !_scopedApprovalCan('approve.task', cohort ? { cohort } : null)) return;
+                out.push({ kind: 'story', id: r.slug, cohort, submittedAt: all.map(i => i.askedAt).sort().pop(), brand: r.brand || 'Player', realName: _pflxPlayerRealNameById(r.playerId), title: 'Portfolio: ' + all.length + (all.length === 1 ? ' story' : ' stories') + ' to read', sub: all.map(i => i.title).join(', '), link: '', file: '' }); });
+            return out;
+        }
+        async function pflxPullStoryReviews() {
+            if (!pflxViewerIsHost()) return;
+            try {
+                const c = window.pflxSupabase && window.pflxSupabase(); if (!c) return;
+                const r = await c.from('app_data').select('data').like('key', 'pflx\\_story\\_review\\_%');
+                if (!r || r.error || !Array.isArray(r.data)) return;
+                window._pflxStoryRows = r.data.map(x => x.data).filter(x => x && x.slug && x.items);
+                renderApprovalsCard(); pflxRenderStoryQueue();
+            } catch (e) { console.warn('[stories] could not load', e); }
+        }
+        function pflxRenderStoryQueue() { // Mission Control > Approvals
+            const el = document.getElementById('mc-story-queue'); if (!el) return;
+            el.innerHTML = pflxStoryReviewItems().map(i => `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px;padding:14px 16px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(139,92,246,0.4);">
+                <div style="flex:1 1 220px;min-width:0;"><div style="font-weight:700;color:#e0e6ff;overflow-wrap:anywhere;">${escapeHtml(i.title)}</div><div style="font-size:13px;color:rgba(255,255,255,0.65);overflow-wrap:anywhere;">@${escapeHtml(i.brand)}: ${escapeHtml(i.sub)}</div></div>
+                <button type="button" data-slug="${escapeHtml(i.id)}" onclick="pflxOpenStoryReview(this.dataset.slug)" style="min-height:44px;padding:8px 18px;border-radius:10px;border:1px solid rgba(139,92,246,0.5);background:rgba(139,92,246,0.14);color:#cdbcff;font-weight:700;cursor:pointer;">Read and answer</button></div>`).join('');
+        }
+        window.pflxOpenStoryReview = async function (slug) {
+            if (!pflxViewerIsHost() || document.querySelector('.pf-review[open]')) return;
+            let row; try { [row] = await Promise.all([portfolioCloud(portfolioReviewRow(slug)), portfolioLoadStoryFiles()]); } catch (e) { return pflxToast('The stories did not load. Try again.', 'error'); }
+            if (!row || document.querySelector('.pf-review[open]')) return;
+            const cohort = _pflxPlayerCohortById(row.playerId) || row.cohort;
+            if (_pflxApprovalEnforce() && !_scopedApprovalCan('approve.task', cohort ? { cohort } : null)) return pflxToast('Your access tier can’t approve this item.', 'error');
+            const d = document.createElement('dialog'), seen = {}; d.className = 'pf-review'; d.setAttribute('aria-labelledby', 'pf-review-t');
+            const css = `<style>.pf-review{box-sizing:border-box;margin:auto;width:min(680px,94vw);max-height:90dvh;padding:24px;border:1px solid rgba(0,240,255,.25);border-radius:20px;background:#12121c;color:#e0e6ff;font:500 16px/1.5 'Jura',sans-serif;overflow-y:auto}.pf-review::backdrop{background:rgba(0,0,0,.78)}
+                .pf-review *{box-sizing:border-box}.pf-review h3{margin:0 0 4px;color:#fff;font:700 19px 'Orbitron',sans-serif}.pf-review p{margin:0}.pf-review section{margin-top:16px;padding:16px;border:1px solid rgba(255,255,255,.14);border-radius:14px}.pf-review h4{margin:0;color:#fff;font-size:17px;overflow-wrap:anywhere}
+                .pf-review .go{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.pf-review button{min-height:44px;padding:8px 18px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:rgba(255,255,255,.06);color:#fff;font:700 14px 'Jura',sans-serif;cursor:pointer}.pf-review button:focus-visible,.pf-review textarea:focus-visible{outline:2px solid #00f0ff;outline-offset:2px}
+                .pf-review button:disabled{opacity:.45;cursor:not-allowed}.pf-review .yes{background:#15803d;border-color:#22c55e}.pf-review .see{border-color:rgba(0,240,255,.5);background:rgba(0,240,255,.12)}.pf-review label{display:block;margin-top:14px;font-weight:700}.pf-review textarea{width:100%;min-height:80px;margin-top:6px;padding:10px 12px;border:1px solid rgba(0,240,255,.28);border-radius:10px;background:#0a1228;color:#eef2ff;font:inherit}</style>`;
+            const draw = m => {
+                const list = Object.keys(row.items).filter(k => row.items[k].status === 'pending' && row.items[k].sent);
+                d.innerHTML = css + `<h3 id="pf-review-t">@${escapeHtml(row.brand)}</h3><p>Read each story before you approve it. Approved stories go on the student’s public page.</p><p role="status" style="color:#f8e3a0;">${escapeHtml(m || '')}</p>`
+                    + (list.length ? list.map((k, n) => `<section data-k="${escapeHtml(k)}"><h4>${escapeHtml(row.items[k].title)}</h4>${row.items[k].ok ? '<p>Changed since you last approved it.</p>' : ''}<div class="go"><button type="button" class="see" data-a="see">Read the slides</button><button type="button" class="yes" data-a="yes"${seen[k] ? '' : ' disabled'}>Approve</button><button type="button" data-a="ask"${seen[k] ? '' : ' disabled'}>Send back</button></div>
+                        <div data-back hidden><label for="pf-note-${n}">What should change?</label><textarea id="pf-note-${n}" maxlength="400"></textarea><div class="go"><button type="button" data-a="back">Send to student</button></div></div></section>`).join('') : '<section><p>Nothing is waiting here.</p></section>')
+                    + '<div class="go"><button type="button" data-a="shut">Close</button></div>';
+            };
+            const answer = async (k, yes, note) => {
+                d.querySelectorAll('button').forEach(b => { b.disabled = true; });
+                const shown = row.items[k].sent;
+                try {
+                    const fresh = await portfolioCloud(portfolioReviewRow(slug)), i = fresh && fresh.items[k]; // the student may have published again meanwhile
+                    if (!i || i.status !== 'pending' || !i.sent || !portfolioSame(i.sent, shown)) { row = fresh || row; delete seen[k]; return draw('The student changed this story. Read it again.'); }
+                    Object.assign(i, { status: yes ? 'approved' : 'returned', by: (activeSession && (activeSession.brand || activeSession.name)) || 'Host', at: new Date().toISOString(), note: yes ? '' : note });
+                    if (yes) { i.ok = i.sent.story; delete i.sent; }
+                    await portfolioCloud(portfolioReviewRow(slug), fresh); row = fresh;
+                    if (yes) { // the page is already published: add the story to it
+                        const key = 'pflx_portfolio_pub_' + String(slug).toLowerCase(), page = await portfolioCloud(key);
+                        if (page) { if (k === 'about') page.about = i.ok; else (page.projects || []).forEach(p => { if (p && portfolioReviewKey(p) === k) p.story = i.ok; }); await portfolioCloud(key, page); }
+                    }
+                    draw(yes ? 'Approved. It is on the public page now.' : 'Sent back to the student.');
+                } catch (e) { console.warn('[stories] answer failed', e); draw('That did not save. Check your internet and try again.'); }
+                pflxPullStoryReviews();
+            };
+            d.addEventListener('click', e => {
+                const b = e.target.closest('button[data-a]'); if (!b) return; const s = b.closest('section'), k = s && s.dataset.k, a = b.dataset.a;
+                if (a === 'shut') return d.close();
+                if (a === 'see') { const w = row.items[k].sent, o = {}; const shown = k === 'about' ? window.PFLXStory.openAbout(w.story, o) : window.PFLXStory.open({ title: w.title, coverImage: w.cover, story: w.story }, o);
+                    s.querySelector('[data-a=ask]').disabled = false;
+                    if (shown) { seen[k] = 1; s.querySelector('[data-a=yes]').disabled = false; } else d.querySelector('[role=status]').textContent = 'Only one part is filled in, so there are no slides yet. Send it back and ask for one more part.';
+                    return; }
+                if (a === 'yes') return answer(k, true);
+                if (a === 'ask') { s.querySelector('[data-back]').hidden = false; return s.querySelector('textarea').focus(); }
+                if (a === 'back') { const t = s.querySelector('textarea'); if (!t.value.trim()) { d.querySelector('[role=status]').textContent = 'Write what should change first.'; return t.focus(); } answer(k, false, t.value.trim()); }
+            });
+            d.addEventListener('close', e => { if (e.target === d) d.remove(); });
+            draw(); document.body.appendChild(d); d.showModal();
+        };
+
         function portfolioViewAbout() {
             portfolioLoadStoryFiles().then(() => { if (!window.PFLXStory.openAbout(window.__pfViewingAbout)) pflxToast('Nothing to show here yet.', 'info'); },
                 () => pflxToast('The slides did not load. Check your internet and try again.', 'error'));
@@ -70368,20 +70535,32 @@ RESPONSE RULES:
             const slug = portfolioBrandSlug(user.brand || user.name);
             const snap = portfolioBuildSnapshot();
             // Stash in localStorage so same-device preview works without the hash
-            try { localStorage.setItem('pflx_published_' + slug, JSON.stringify(snap)); } catch(e) {}
+            let kept = false;
+            try { localStorage.setItem('pflx_published_' + slug, JSON.stringify(snap)); kept = true; } catch(e) {}
             try { sessionStorage.setItem('pflx_preview_return', '1'); } catch(e) {}
-            const encoded = portfolioEncodeSnapshot(snap);
+            // The link carries no data when this device kept the preview, so unapproved stories cannot be shared with it.
+            const encoded = kept ? '' : portfolioEncodeSnapshot(portfolioOnlyApproved(snap, {}));
             const url = '/p/' + encodeURIComponent(slug) + (encoded ? '#d=' + encoded : '');
             window.location.href = url;
         }
 
         // ── Publish — Generate shareable clean URL ────────────────────
-        function portfolioPublish() {
+        async function portfolioPublish() {
             if (!activeSession) { alert('Log in first.'); return; }
+            if (window.__pfPublishing) return;
             const data = portfolioLoadData() || {};
             const user = portfolioGetUserData();
             const slug = portfolioBrandSlug(user.brand || user.name);
-            const snap = portfolioBuildSnapshot();
+            let snap = portfolioBuildSnapshot(), review = { waiting: 0, returned: 0 };
+            window.__pfPublishing = true;
+            try { review = await portfolioAskReview(snap, slug); snap = review.snap; }
+            catch (e) {
+                console.warn('[PFLX Publish] story approval unavailable', e);
+                // Nothing to approve: publish as before. Otherwise leave the live page alone.
+                if (Object.keys(portfolioStoryItems(snap)).length) { pflxToast('Your page was not published. Check your internet and try again.', 'error'); return; }
+            }
+            finally { window.__pfPublishing = false; }
+            try { portfolioRender(); } catch (e) {}
 
             // Persist locally under a stable "published" key for same-device viewing
             try { localStorage.setItem('pflx_published_' + slug, JSON.stringify(snap)); } catch(e) {}
@@ -70449,6 +70628,8 @@ RESPONSE RULES:
                     <div style="font-size:40px;margin-bottom:10px;">&#x1F680;</div>
                     <h3 style="color:white;margin:0 0 6px;font-size:19px;font-family:'Orbitron',sans-serif;letter-spacing:0.04em;">Portfolio Published</h3>
                     <p style="color:rgba(255,255,255,0.5);font-size:12px;margin-bottom:22px;font-family:'Jura',sans-serif;">Your portfolio is live. Share this URL with anyone — re-publishing updates the same link automatically.</p>
+                    ${review.waiting ? `<p style="color:#f8e3a0;font-size:14px;line-height:1.5;margin:-8px 0 20px;">${review.waiting === 1 ? 'One story is' : review.waiting + ' stories are'} waiting for your host. ${review.waiting === 1 ? 'It goes' : 'They go'} on this page after your host approves.</p>` : ''}
+                    ${review.returned ? `<p style="color:#f8e3a0;font-size:14px;line-height:1.5;margin:-8px 0 20px;">Your host asked for a change in ${review.returned === 1 ? 'one story' : review.returned + ' stories'}. Read the note on your project.</p>` : ''}
 
                     <!-- PRIMARY: stable cross-device URL backed by Supabase -->
                     <div style="display:flex;align-items:center;gap:8px;background:rgba(0,240,255,0.08);border:1px solid rgba(0,240,255,0.4);border-radius:10px;padding:12px 14px;margin-bottom:8px;box-shadow:0 0 22px rgba(0,240,255,0.1);">
