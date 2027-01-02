@@ -95,6 +95,28 @@
           clear: function () { try { localStorage.removeItem(TK); } catch (e) {} }
         };
       })();
+      // Sign-in comes first, data second: the page reads shared data with the signed-in player's session.
+      // If it was opened by nobody (or by someone else), it opens once more right after sign-in, so that
+      // everything it loads at the start is loaded for the right person.
+      window.__pflxBootPid = (window.pflxAuth.current() || {}).pid || '';
+      window.pflxEnterAfterSignIn = function (enter) {
+        var c = window.pflxAuth.current();
+        if (!c || c.pid === window.__pflxBootPid) return enter();
+        try { sessionStorage.setItem('pflx_enter_v1', JSON.stringify({ pid: c.pid, ts: Date.now() })); } catch (e) { return enter(); }
+        location.reload();
+      };
+      window.pflxTakeEnter = function () {
+        try {
+          var e = JSON.parse(sessionStorage.getItem('pflx_enter_v1') || 'null'), c = window.pflxAuth.current();
+          sessionStorage.removeItem('pflx_enter_v1');
+          return (e && c && e.pid === c.pid && Date.now() - e.ts < 120000) ? c : null;
+        } catch (x) { return null; }
+      };
+      // The claim screens ask the server about one email or name instead of reading the player list.
+      window.pflxClaimAsk = function (o) {
+        return fetch((window.PFLX_SUPABASE_URL || '') + '/functions/v1/pflx-db-pass', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) })
+          .then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: 'network' }; });
+      };
       // v296 -- a host creating a player sets that player's PIN on the server.
       // v326 -- used by the Edit Player form too: it says when the PIN is saved, and returns the answer.
       window.pflxHostSetPin = function (id, pin, okText) {
@@ -17110,7 +17132,9 @@
                     '.pflx-xl-card{width:100%;max-width:420px;background:rgba(15,18,32,0.9);border:1px solid rgba(0,212,255,0.18);border-radius:18px;padding:28px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.5);box-sizing:border-box;}' +
                     '.pflx-xl-title{font-family:"Orbitron",sans-serif;letter-spacing:4px;font-size:22px;color:var(--cyan,#00d4ff);text-align:center;margin:0 0 2px;}' +
                     '.pflx-xl-sub{text-align:center;font-size:12px;color:rgba(224,230,255,0.5);margin:0 0 22px;letter-spacing:1px;text-transform:uppercase;}' +
-                    '.pflx-xl-roster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;max-height:340px;overflow-y:auto;padding-right:2px;}' +
+                    '.pflx-xl-label{display:block;text-align:left;color:#e0e6ff;font-family:"Rajdhani",sans-serif;font-size:14px;font-weight:600;margin-bottom:8px;}' +
+                    '.pflx-xl-input{width:100%;box-sizing:border-box;background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.2);border-radius:10px;color:#e0e6ff;padding:14px 12px;font-family:"Rajdhani",sans-serif;font-size:16px;margin-bottom:10px;}' +
+                    '#pflx-xl-next{width:100%;}' +
                     '.pflx-xl-roster-btn{background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.2);border-radius:10px;color:#e0e6ff;padding:14px 8px;font-family:"Rajdhani",sans-serif;font-size:14px;font-weight:600;cursor:pointer;text-align:center;transition:background .15s ease,border-color .15s ease;}' +
                     '.pflx-xl-roster-btn:hover{background:rgba(0,212,255,0.14);border-color:rgba(0,212,255,0.4);}' +
                     '.pflx-xl-empty{text-align:center;font-size:13px;color:rgba(224,230,255,0.5);padding:20px 10px;line-height:1.6;}' +
@@ -17209,8 +17233,8 @@
                         return (saved && saved.id) ? saved : null;
                     } catch (e) { return null; }
                 };
-                window.pflxXLiveSetRemembered = function (playerId) {
-                    try { localStorage.setItem(PFLX_XL_REMEMBER_KEY, JSON.stringify({ id: playerId, ts: Date.now() })); } catch (e) {}
+                window.pflxXLiveSetRemembered = function (playerId, brand) {
+                    try { localStorage.setItem(PFLX_XL_REMEMBER_KEY, JSON.stringify({ id: playerId, brand: brand || '', ts: Date.now() })); } catch (e) {}
                 };
                 window.pflxXLiveClearRemembered = function () {
                     try { localStorage.removeItem(PFLX_XL_REMEMBER_KEY); } catch (e) {}
@@ -17257,12 +17281,18 @@
                 function attemptLogin(root) {
                     if (!selectedPlayer) return;
                     var __buf = pinBuffer, __sel = selectedPlayer;
-                    window.pflxAuth.login(__sel.id || __sel.brand, __buf).then(function (__r) {
-                        if (__r && __r.ok) __xlOk(); else __xlBad(__r && __r.error === 'too_many_attempts' ? 'Too many tries — wait 15 minutes.' : 'Incorrect PIN — try again.');
+                    window.pflxAuth.login(__sel.id || __sel.brand, __buf).then(async function (__r) {
+                        if (__r && __r.ok) {
+                            // Signed in: now read this player's own record for the class details.
+                            await Promise.race([window.pflxIdentityFetchRosterFromCloud(), new Promise(function (d) { setTimeout(d, 4000); })]);
+                            var __own = (typeof PLAYERS !== 'undefined' ? PLAYERS : []).find(function (p) { return p && p.id === __r.player.id; });
+                            selectedPlayer = Object.assign({}, __own || {}, { id: __r.player.id, brand: __r.player.brand, name: __r.player.name || __r.player.brand });
+                            __xlOk();
+                        } else __xlBad(__r && __r.error === 'too_many_attempts' ? 'Too many tries — wait 15 minutes.' : __r && __r.error === 'offline' ? 'Can\'t reach PFLX. Check your connection.' : 'Name or PIN not recognized. Try again.');
                     });
                     return;
                     function __xlOk() {
-                        window.pflxXLiveSetRemembered(selectedPlayer.id || selectedPlayer.brand);
+                        window.pflxXLiveSetRemembered(selectedPlayer.id, selectedPlayer.brand);
                         var pinStep = root.querySelector('#pflx-xl-step-pin');
                         pinStep.innerHTML = '';
                         var ok = document.createElement('div');
@@ -17287,20 +17317,20 @@
                     var root = document.getElementById('pflx-xlive-login');
                     if (!root) return;
 
-                    var roster = window.pflxXLiveFilterRoster(typeof PLAYERS !== 'undefined' ? PLAYERS : []);
-
                     root.innerHTML =
                         '<div class="pflx-xl-card">' +
                             '<h1 class="pflx-xl-title">X-LIVE</h1>' +
                             '<p class="pflx-xl-sub">Live Class Login</p>' +
                             '<div id="pflx-xl-step-roster">' +
-                                '<div class="pflx-xl-roster-grid" id="pflx-xl-roster-grid"></div>' +
+                                '<label class="pflx-xl-label" for="pflx-xl-who">Brand name or email</label>' +
+                                '<input type="text" class="pflx-xl-input" id="pflx-xl-who" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120">' +
+                                '<button type="button" class="pflx-xl-roster-btn" id="pflx-xl-next">Next</button>' +
                             '</div>' +
                             '<div id="pflx-xl-step-pin" style="display:none;">' +
                                 '<div class="pflx-xl-selected-name" id="pflx-xl-selected-name"></div>' +
                                 '<div class="pflx-xl-pin-dots" id="pflx-xl-pin-dots"></div>' +
                                 '<div class="pflx-xl-keypad" id="pflx-xl-keypad"></div>' +
-                                '<button type="button" class="pflx-xl-link-btn" id="pflx-xl-not-you">Not you? Pick someone else</button>' +
+                                '<button type="button" class="pflx-xl-link-btn" id="pflx-xl-not-you">Not you? Change name</button>' +
                             '</div>' +
                             '<div class="pflx-xl-error" id="pflx-xl-error"></div>' +
                         '</div>' +
@@ -17314,24 +17344,11 @@
 
                     try { if (typeof window.pflxApplyVersion === 'function') window.pflxApplyVersion(); } catch (e) {}
 
-                    var grid = root.querySelector('#pflx-xl-roster-grid');
-                    if (!roster.length) {
-                        grid.innerHTML = '';
-                        var empty = document.createElement('div');
-                        empty.className = 'pflx-xl-empty';
-                        empty.textContent = 'No X-Live classes are set up yet. Ask your teacher.';
-                        grid.appendChild(empty);
-                    } else {
-                        grid.innerHTML = '';
-                        roster.forEach(function (p) {
-                            var btn = document.createElement('button');
-                            btn.type = 'button';
-                            btn.className = 'pflx-xl-roster-btn';
-                            btn.textContent = p.brand || p.brandName || p.name || 'Player';
-                            btn.addEventListener('click', function () { showPinStep(root, p); });
-                            grid.appendChild(btn);
-                        });
-                    }
+                    // Players type their own name; the class list is never shown or loaded before sign-in.
+                    var who = root.querySelector('#pflx-xl-who');
+                    var goPin = function () { var v = who.value.trim(); if (v) showPinStep(root, { brand: v }); else who.focus(); };
+                    root.querySelector('#pflx-xl-next').addEventListener('click', goPin);
+                    who.addEventListener('keydown', function (e) { if (e.key === 'Enter') goPin(); });
 
                     // Keypad
                     var keypad = root.querySelector('#pflx-xl-keypad');
@@ -17369,10 +17386,7 @@
                     // (Ennis's explicit choice): jump straight to the PIN pad
                     // for that player, but ALWAYS still require the PIN.
                     var remembered = window.pflxXLiveGetRemembered();
-                    if (remembered && remembered.id) {
-                        var match = roster.find(function (p) { return (p.id || p.brand) === remembered.id; });
-                        if (match) { showPinStep(root, match); return; }
-                    }
+                    if (remembered && remembered.id && remembered.brand) { showPinStep(root, remembered); return; }
                     showRosterStep(root);
                 }
 
@@ -17383,16 +17397,6 @@
                         document.body.appendChild(pre);
                     }
                     renderXLiveLogin();
-                    // Re-render once the cloud roster refresh lands, same as
-                    // the normal login's populateBrandSelect() re-run, so a
-                    // player who claimed on another device still shows up.
-                    try {
-                        if (typeof window.pflxIdentityFetchRosterFromCloud === 'function') {
-                            window.pflxIdentityFetchRosterFromCloud().then(function () {
-                                try { renderXLiveLogin(); } catch (e) {}
-                            });
-                        }
-                    } catch (e) {}
                 });
             } catch (e) { console.error('[PFLX XLive] fatal', e); }
         })();
@@ -22782,13 +22786,13 @@
                 // brand + pass on this device, never the PIN.
                 var __ok = function (r) {
                     // v329 -- signed in with an email: the server says which brand it is.
-                    if (r && r.player && r.player.brand && String(brand).indexOf('@') > 0) brand = window.pflxResolveBrandKey(r.player.brand);
+                    if (r && r.player && r.player.brand) brand = window.pflxResolveBrandKey(r.player.brand);
                     try {
                         var keepEl = document.getElementById('login-remember');
                         if (keepEl && keepEl.checked) localStorage.setItem('pflx_remember_v1', JSON.stringify({ brand: brand, ts: Date.now() }));
                         else { localStorage.removeItem('pflx_remember_v1'); }
                     } catch (e) {}
-                    loginUser(brand);
+                    window.pflxEnterAfterSignIn(function () { loginUser(brand); });
                 };
                 var __bad = function (msg) {
                     shakeEl(document.getElementById('pin-input')); document.getElementById('pin-input').value = '';
@@ -22938,11 +22942,15 @@
                 // type a personal email different from the host-entered one.
                 const _btn = document.getElementById('signup-direct-btn');
                 _btn.disabled = true;
-                await pflxEnsureRosterLoaded(6000);
+                let existing = await pflxFindAccount(email);
+                if (!existing) {
+                    existing = await pflxFindAccount('', name);
+                    if (existing && !existing.failed && !existing.claimed && !existing.email) { _btn.disabled = false; pflxAskHostEmail(); return; }
+                }
                 _btn.disabled = false;
-                const existing = findPlayerByEmail(email) || findPlayerByName(name);
+                if (existing && existing.failed) { pflxLookupFailed(); return; }
                 if (existing && existing.claimed) {
-                    alert('You already have an account under brand "' + existing.brand + '". Use the login screen — all your progress is there.');
+                    alert('You already have an account' + (existing.brand ? ' under brand "' + existing.brand + '"' : '') + '. Use the login screen — all your progress is there.');
                     showStep('step-login');
                     return;
                 }
@@ -23080,6 +23088,11 @@
                     inp.value = '';
                     newPlayerData._claimTicket = r.ticket || null;   // v296 -- spent by pflxAuth.claim when the PIN is chosen
                     newPlayerData._serverClaimed = false;
+                    if (ctx.player && ctx.player.remote && r.ticket) {
+                        var __pr = await window.pflxClaimAsk({ action: 'profile', ticket: r.ticket });
+                        if (!__pr || !__pr.ok) { pflxLookupFailed(); showStep('step-claim-email'); return; }
+                        Object.assign(ctx.player, __pr.player);
+                    }
                     ctx.onVerified(false);
                     return;
                 }
@@ -23092,7 +23105,29 @@
 
             // v296 -- spend the claim ticket (or, if already claimed this sign-up, just update the PIN).
             // Returns true when the server has the new PIN; shows the reason and returns false otherwise.
-            async function pflxServerClaim(pin, btn) {
+            // What we know about the account behind a typed email or name: from this device, else from the server.
+            // Comes back as null (nobody), { failed: true }, or { id, claimed, ... }.
+            async function pflxFindAccount(email, name) {
+                var local = window.pflxAuth.current() ? (email ? findPlayerByEmail(email) : findPlayerByName(name)) : null;
+                if (local) return local;
+                var r = await window.pflxClaimAsk(email ? { action: 'lookup', email: email } : { action: 'lookup', name: name });
+                if (!r || !r.ok) return { failed: true };
+                return r.match === 'none' ? null : { id: r.id || '', email: email || '', claimed: r.match === 'claimed', remote: true };
+            }
+            function pflxLookupFailed() { alert("Couldn't reach the PFLX server. Check your connection and try again."); }
+            // Right after a claim the player has a session: load the real records before anything is saved over them.
+            async function pflxLoadClaimed() {
+                var key = newPlayerData.resetPlayer ? 'resetPlayer' : 'importedPlayer', p = newPlayerData[key];
+                if (!p || !p.remote) return true;
+                await Promise.race([Promise.all([window.mcCloudPull(), window.pflxIdentityFetchRosterFromCloud()]), new Promise(function (r) { setTimeout(r, 12000); })]);
+                var real = findPlayerById(p.id);
+                if (!real) { alert("Your PIN is saved, but we couldn't load your account. Check your connection, then log in with your new PIN."); showStep('step-login'); return false; }
+                newPlayerData[key] = real;
+                if (key === 'importedPlayer' && real.cohort) newPlayerData.cohort = real.cohort;
+                return true;
+            }
+            async function pflxServerClaim(pin, btn) { return (await pflxServerClaimPin(pin, btn)) && (await pflxLoadClaimed()); }
+            async function pflxServerClaimPin(pin, btn) {
                 if (!window.pflxAuth) { alert("Couldn't reach the PFLX server. Reload the page and try again."); return false; }
                 if (!newPlayerData._serverClaimed && !newPlayerData._claimTicket) {
                     alert('Please verify the code we emailed you first.');
@@ -23116,6 +23151,12 @@
             // Shared claim-flow entry (July 15): every path that discovers a
             // pre-entered account funnels here — one way in, zero duplicates.
             // PATCH PLATFORM v265 -- every claim now needs an emailed code first.
+            // A name matched, but the server never says which email the host entered.
+            function pflxAskHostEmail() {
+                alert('Your host already set up an account with this name. Enter the email your host has for you (usually your school email) to claim it.');
+                document.getElementById('claim-email').value = '';
+                showStep('step-claim-email');
+            }
             function pflxEnterClaimFlow(found) {
                 pflxBeginClaimVerify(found, newPlayerData.email, function (legacy) {
                     newPlayerData._legacyClaim = !!legacy;
@@ -23162,9 +23203,9 @@
                 newPlayerData.email = email;
                 const _btn = document.getElementById('claim-email-btn');
                 _btn.disabled = true;
-                await pflxEnsureRosterLoaded(6000);
+                const found = await pflxFindAccount(email);
                 _btn.disabled = false;
-                const found = findPlayerByEmail(email);
+                if (found && found.failed) { pflxLookupFailed(); return; }
                 if (found && !found.claimed) {
                     pflxEnterClaimFlow(found);
                 } else if (found && found.claimed) {
@@ -23172,7 +23213,7 @@
                     // (July 19, beta feedback: Callia + Kayce were locked out —
                     // "account already exists" but no way to get a working PIN.)
                     var __wantsReset = (window.pflxNativeDialogs ? window.pflxNativeDialogs.confirm : confirm)(
-                        'This email is already registered under brand "' + found.brand + '".\n\n' +
+                        'This email is already registered' + (found.brand ? ' under brand "' + found.brand + '"' : '') + '.\n\n' +
                         'If that\'s you and you can\'t log in, press OK to RESET YOUR PIN now.\n' +
                         'Press Cancel to go back to the login screen instead.');
                     if (!__wantsReset) { showStep('step-login'); return; }
@@ -23218,19 +23259,24 @@
             });
 
             // === STEP 3B: New standalone player ===
-            document.getElementById('new-player-submit-btn').addEventListener('click', () => {
+            document.getElementById('new-player-submit-btn').addEventListener('click', async () => {
                 const name = document.getElementById('signup-fullname').value.trim();
                 if (!name) { shakeEl(document.getElementById('signup-fullname')); return; }
                 // Last chance to catch a pre-entered account: the email didn't
                 // match (personal address), but the host-entered NAME might.
-                const byName = findPlayerByName(name);
+                const __nb = document.getElementById('new-player-submit-btn');
+                __nb.disabled = true;
+                const byName = await pflxFindAccount('', name);
+                __nb.disabled = false;
+                if (byName && byName.failed) { pflxLookupFailed(); return; }
+                if (byName && !byName.claimed && !byName.email) { pflxAskHostEmail(); return; }
                 if (byName && !byName.claimed) {
                     alert('Found your pre-entered account' + (byName.cohort ? ' (' + byName.cohort + ')' : '') + ' — claiming it so all your work lands in one place.');
                     pflxEnterClaimFlow(byName);
                     return;
                 }
                 if (byName && byName.claimed) {
-                    alert('An account under this name already exists (brand "' + byName.brand + '"). If that\'s you, use the login screen.');
+                    alert('An account under this name already exists' + (byName.brand ? ' (brand "' + byName.brand + '")' : '') + '. If that\'s you, use the login screen.');
                     showStep('step-login');
                     return;
                 }
@@ -24275,6 +24321,10 @@
                         return;
                     }
                     __newId = __rr.player.id;
+                    // Signed in now: load what is already there before this player's records are saved.
+                    __finalBtn.disabled = true;
+                    await pflxEnsureRosterLoaded(12000);
+                    __finalBtn.disabled = false;
                 }
                 const newPlayer = {
                     id: (newPlayerData.isImported && newPlayerData.importedPlayer && newPlayerData.importedPlayer.id)
@@ -30114,7 +30164,7 @@
         window._mcFetchChangedRows = _mcFetchChangedRows;
         window.mcCloudPull = async function () {
             var client = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
-            if (!client) return;
+            if (!client || !window.pflxAuth.current()) return;
             if (!_mcCloudPulledOnce) { _mcTakePrePullSnapshot(); }
             try {
                 var res = await _mcFetchChangedRows(client);   // v216 changed-only
@@ -79601,7 +79651,7 @@ RESPONSE RULES:
         window.pflxIdentityFetchRosterFromCloud = async function () {
             try {
                 var client = (typeof window.pflxSupabase === 'function') ? window.pflxSupabase() : null;
-                if (!client) return [];
+                if (!client || !window.pflxAuth.current()) return [];
                 var res = await client.from('app_data')
                     .select('key, data, updated_at')
                     .like('key', 'pflx_player_%')
@@ -80237,7 +80287,7 @@ RESPONSE RULES:
                     var __pin = u.pin;
                     window.pflxAuth.login(u.id || u.brand, __pin).then(function (r) {
                         try { var raw = JSON.parse(localStorage.getItem(IDENTITY_KEY) || '{}'); delete raw.pin; localStorage.setItem(IDENTITY_KEY, JSON.stringify(raw)); } catch (e) {}
-                        if (r && r.ok && typeof loginUser === 'function') { console.info('[identity] auto-login (migrated) as', u.brand); loginUser(u.brand); }
+                        if (r && r.ok && typeof loginUser === 'function') { console.info('[identity] auto-login (migrated) as', u.brand); window.pflxEnterAfterSignIn(function () { loginUser(u.brand); }); }
                     });
                 }
             } catch (e) { console.warn('[identity] auto-login failed', e); }
@@ -80258,11 +80308,23 @@ RESPONSE RULES:
                 window.pflxAuth.adopt({ token: j.pflx.token, player: { id: p.id, brand: p.brand, role: p.host ? 'host' : 'player' } });
                 var brand = (typeof window.pflxResolveBrandKey === 'function') ? window.pflxResolveBrandKey(p.brand) : p.brand;
                 console.info('[ttt-sso] signed in from the suite as', brand);
-                if (typeof loginUser === 'function') loginUser(brand); else tryAutoLogin();
+                window.pflxEnterAfterSignIn(function () { if (typeof loginUser === 'function') loginUser(brand); else tryAutoLogin(); });
             }).catch(function (e) { console.warn('[ttt-sso] hand-off failed', e); tryAutoLogin(); });
             return true;
         }
-        function scheduleAutoLogin() { setTimeout(function () { if (!pflxSuiteHandoff()) tryAutoLogin(); }, 60); }
+        // Second half of a fresh sign-in: load the players with the new session, then open Home Base.
+        function pflxFinishEnter() {
+            var c = window.pflxTakeEnter && window.pflxTakeEnter();
+            if (!c) return false;
+            var b = document.getElementById('login-btn'), t = b && b.textContent;
+            if (b) { b.disabled = true; b.textContent = 'SIGNING IN...'; }
+            Promise.race([window.pflxIdentityFetchRosterFromCloud(), new Promise(function (r) { setTimeout(r, 6000); })]).then(function () {
+                if (b) { b.disabled = false; b.textContent = t; }
+                loginUser(typeof window.pflxResolveBrandKey === 'function' ? window.pflxResolveBrandKey(c.brand) : c.brand);
+            });
+            return true;
+        }
+        function scheduleAutoLogin() { setTimeout(function () { if (!pflxFinishEnter() && !pflxSuiteHandoff()) tryAutoLogin(); }, 60); }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', scheduleAutoLogin);
         } else {
