@@ -48,6 +48,26 @@ ok(!nb.overlaps.length && nb.beside.length === 1 && blocker({ status: 'ready' },
 ok(off.offbeat.length === 1 && /line up/.test(blocker({ status: 'ready' }, off, neu, now, true)), 'a start partway through another cohort\'s ten weeks is refused');
 const groups = [{ id: 'cg-all', name: 'All Interns', cohorts: ['Global Digital Intern', 'Others'] }], open = { ...now, groups, seasons: [{ ...now.seasons[1], allCohorts: true }] };
 ok(plan(map, 's1', '2027-01-25', { ...now, groups }, '2027-01-01', groups[0]).overlaps.length === 1 && plan(map, 's1', '2027-01-25', open, '2027-01-01', neu).overlaps.length === 1, 'a group that includes the cohort, or a season open to everyone, still clashes');
+// BrandBuilder: the template's own words, real links, host approval and courses, whatever the old records say.
+{
+  const old = live(), step = (label, link) => ({ id: 'x', label, link, completed: true });
+  old.tasks = [...new Set(guide.flatMap(g => [g.copyTurnInFrom, ...g.copySupportFrom]).filter(Boolean))].map(id => ({ id, title: 'Old', description: 'Submit in Google Classroom by 2027-02-21', submitInstructions: 'Google Classroom', links: [], subtasks: [step('Click the slide image', '')] }));
+  old.tasks.find(t => t.id === 'task-1787023357430').description = ''; old.tasks.find(t => t.id === 'task-1787023357430').subtasks = [step('Watch the video', 'https://v.test/1'), step('Pick colors', '')];
+  old.projects = projects.filter(p => p.copyFrom).map(p => ({ id: p.copyFrom, description: 'Google Classroom', dueDate: '2027-04-04', skipCompletionApproval: true }));
+  const nodes = projects.filter(p => p.course).map(p => ({ id: p.course.nodeId })), onMap = { ...old, pathways: [{ id: 'professional-entrepreneur', nodes }] };
+  const both = l => ['s1', 's2'].map(k => build(map, k, '2027-08-30', l, gdi, 'H', 1798800000000)), made = both(onMap), tasks = made.flatMap(x => x.tasks), mine = made.flatMap(x => x.projects).filter(p => projects.find(q => q.key === p.templateItem).course), its = tasks.filter(t => mine.some(p => p.id === t.projectId));
+  ok(mine.length === 5 && its.length === 19 && !/classroom|slide image|20\d\d-0[1-4]/i.test(JSON.stringify([mine, its].flat().map(x => [x.title, x.name, x.description, x.submitInstructions, x.links]))), 'BrandBuilder work sends no one to Google Classroom and keeps no old date or wording');
+  const named = { ClientCall: 'clientcall', ThinkTable: 'thinktable', ProtoDev: 'protodev', 'Nexus Studio': 'nexus', 'FeedForward file': 'feedforward', 'Empathy Map template': 'empathy', 'Client Profile template': 'profile', 'Nexus Narratives': 'narratives', 'Ideation Development Form': 'form', 'SparkLab game': 'sparklab', 'Daily Growth Log for': 'growthlog' };
+  const missing = Object.entries(map.wording).flatMap(([k, w]) => Object.entries(named).filter(([n, l]) => w.steps.some(s => s.includes(n)) && !w.links.includes(l)).map(([n]) => k + ' ' + n));
+  ok(!missing.length && its.every(t => t.links.length && t.links.every(l => l.label && /^https:\/\//.test(l.url))), 'every tool a step names has its link, and every BrandBuilder task has one ' + missing);
+  const race = tasks.find(t => t.templateItem === 'brandbuilder-1.t1');
+  ok(/TURN IN ON THIS PAGE/.test(race.description) && /time PFLX saves/.test(race.description) && race.allowFileUpload && race.allowLinkSubmit && its.filter(t => t.templateItem).every(t => /TURN IN ON THIS PAGE/.test(t.description) && t.submitInstructions), 'every BrandBuilder turn-in is handed in on its own page, and the race goes by the PFLX time');
+  ok(made.every(x => [...x.projects, ...x.checkpoints].every(p => p.skipCompletionApproval === false)), 'a host approves finished projects and checkpoints, even when the old project skipped it');
+  const plain = both(old), pl = k => plan(map, k, '', onMap, '').noCourse.length + plan(map, k, '', old, '').noCourse.length;
+  ok(its.filter(t => t.templateItem).every(t => t.pathwayId === 'professional-entrepreneur' && nodes.some(n => n.id === t.pathwayNodeId)) && !plain.some(x => x.tasks.some(t => t.pathwayNodeId)) && pl('s1') === 2 && pl('s2') === 3, 'a turn-in opens its course once the course is on the map, never before, and the page says which are missing');
+  const bb = tasks.find(t => /Watch the video/.test(t.description)), se = tasks.find(t => t.title === 'Self Evaluation and Future Steps');
+  ok(bb.description === '1. Watch the video\n2. Pick colors' && bb.links[0].url === 'https://v.test/1' && se.dueDate === made[1].seasons[0].endDate, 'copied steps and their links show on the player page; Self Evaluation is due in the last week');
+}
 const n1 = build(map, 's1', '2027-08-30', rich, neu, 'H', 1798800000000), n2 = build(map, 's2', '2027-08-30', rich, gdi, 'H', 1798800000000), ids = x => [...x.seasons, ...x.checkpoints, ...x.projects, ...x.tasks].map(i => i.id);
 ok(uniq([...ids(b), ...ids(n1), ...ids(n2)]) && n1.tasks.every(t => t.cohortIds.join() === 'cg-new') && n2.tasks.every(t => t.cohortIds.join() === 'cg-seed-gdi'), 'two cohorts get separate records, even in the same season on the same date');
 ok(b.tasks.find(t => t.templateItem === 'brandbuilder-1.t1').title.startsWith('Zeta: '), 'a turn-in name starts with its letter');
@@ -74,7 +94,7 @@ const src = fs.readFileSync(__dirname + '/preview.html', 'utf8');
   const at = src.indexOf('<div class="mc-panel" id="mc-panel-guidemap">'), panel = src.slice(at, src.indexOf('<div class="mc-panel" id="mc-panel-progress">', at));
   const evil = live(); evil.seasons[1].name = '<img src=x onerror=window.__xss=1>';
   const page = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>:root{--cyan:#00f0ff;color-scheme:dark}body{margin:0;padding:16px;background:#0a0e1c;color:#e0e6ff;font-family:sans-serif}${css}</style>${panel}
-<script>let mcSeasons=${JSON.stringify(evil.seasons)},mcTasks=${JSON.stringify(evil.tasks)},mcCheckpoints=${JSON.stringify(evil.checkpoints)},mcProjects=[],mcCohortGroups=[{id:'cg-seed-gdi',name:'Global Digital Intern'}],_mcCloudPulledOnce=true,activeSession={brand:'HOST'};window.saved=[];function mcIsHost(){return true}function mcSaveData(t){saved.push(t)}</script><script src="/public/activity-guide/guide-map.js"></script>`.replace('<img src=x onerror', '\\u003cimg src=x onerror');
+<script>let mcSeasons=${JSON.stringify(evil.seasons)},mcTasks=${JSON.stringify(evil.tasks)},mcCheckpoints=${JSON.stringify(evil.checkpoints)},mcProjects=[],mcCohortGroups=[{id:'cg-seed-gdi',name:'Global Digital Intern'}],_mcCloudPulledOnce=true,activeSession={brand:'HOST'};window.saved=[];function mcIsHost(){return true}function mcSaveData(t){saved.push(t)}function mcGetPathwayCatalog(){return[]}</script><script src="/public/activity-guide/guide-map.js"></script>`.replace('<img src=x onerror', '\\u003cimg src=x onerror');
   const br = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   for (const w of [1280, 375]) {
     let broken = true; const errs = [], other = [];

@@ -10,6 +10,8 @@ const r1 = build(map, 's1', '2027-08-30', {}, cohort, 'H', T0), r2 = build(map, 
 const cps = [...r1.checkpoints, ...r2.checkpoints, ...r3.checkpoints], ids = order(map).map(x => x.id), L = {}; order(map).forEach(x => L[x.letter] = L[x.letter] || x.id);
 // done: letters finished in the first run
 const at = (today, done, runs, rule) => { const tasks = runs.flatMap(r => r.tasks), yes = done.map(l => L[l]); return position(map, rule || rules, tasks, cps, t => r1.tasks.includes(t) && yes.includes(t.templateItem) ? 'submitted' : 'open', today); };
+{ const sid = map.seasons[0].projects.flatMap(x => x.turnIns).find(t => t.copySupportFrom.length).copySupportFrom[0], h = build(map, 's1', '2027-08-30', { tasks: [{ id: sid, title: 'Help' }] }, cohort, 'H', T0).tasks.filter(t => t.helpItem);
+  ok(h.length === 1 && /\.help1$/.test(h[0].helpItem) && h[0].templateItem === null && r1.tasks.every(t => t.helpItem === null), 'a supporting task carries its own key, a turn-in does not'); }
 ok(ids.length === 21 && order(map).slice(0, 3).map(x => x.letter).join() === 'Alpha,Beta,Gamma', 'campaign order');
 ok(at('2027-09-12', ['Alpha'], [r1]).state === 'on-track', 'on the deadline day Beta is still simply due');
 const carry = at('2027-09-13', ['Alpha'], [r1]); ok(carry.state === 'carrying' && carry.at.letter === 'Beta' && carry.lockFrom === -1 && at('2027-09-26', ['Alpha'], [r1]).state === 'carrying', 'unfinished Beta stays active through the next checkpoint, with nothing locked');
@@ -77,7 +79,7 @@ const world = async (status, offset, setup) => {
   }
   ok((src.match(/window\.pflxKeepTemplate \? window\.pflxKeepTemplate\(/g) || []).length === 6, 'all six edit forms keep the link');
   const css = src.slice(src.indexOf('        .mc-nav-btn {'), src.indexOf('        .mc-game-sub { display: none; }')), i = src.indexOf('<div class="mc-panel" id="mc-panel-guidemap">'), panel = src.slice(i, src.indexOf('<div class="mc-panel" id="mc-panel-progress">', i));
-  const page = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>:root{--cyan:#00f0ff;color-scheme:dark}body{margin:0;padding:16px;background:#0a0e1c;color:#e0e6ff;font-family:sans-serif}${css}</style>${panel}<script>let mcSeasons=[],mcTasks=[],mcCheckpoints=[],mcProjects=[],mcCohortGroups=[],_mcCloudPulledOnce=true,activeSession={brand:'H'};function mcIsHost(){return true}function mcSaveData(){}</script><script src="/public/activity-guide/guide-map.js"></script><script src="/public/activity-guide/progress-rules.js"></script>`;
+  const page = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>:root{--cyan:#00f0ff;color-scheme:dark}body{margin:0;padding:16px;background:#0a0e1c;color:#e0e6ff;font-family:sans-serif}${css}</style>${panel}<script>let mcSeasons=[],mcTasks=[],mcCheckpoints=[],mcProjects=[],mcCohortGroups=[],_mcCloudPulledOnce=true,activeSession={brand:'H'};function mcIsHost(){return true}function mcSaveData(){}function mcGetPathwayCatalog(){return []}</script><script src="/public/activity-guide/guide-map.js"></script><script src="/public/activity-guide/progress-rules.js"></script>`;
   const br = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   for (const w of [1280, 375]) {
     const pg = await br.newPage({ viewport: { width: w, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 }), errs = []; pg.on('pageerror', e => errs.push(e.message));
