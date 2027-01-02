@@ -18,9 +18,17 @@ Draft. `public/activity-guide/progress-rules.json` holds the rules and every num
 | X-Coin minimum | 200 XC per checkpoint: its one turn-in and one badge, at 100 XC each | `xc.minimum` |
 | Fine for falling short | 100 XC, once per checkpoint | `xc.fine` |
 | Too far behind | Still unfinished when the next checkpoint closes, two weeks past the deadline | `carryCheckpoints` |
-| When a paused letter opens again | The next time the same season runs | `resume` |
+| When a paused letter opens again | The same letter's turn in the next run | `resume` |
 
-`resume` is the open question. One letter is one two-week checkpoint, and there are four ten-week seasons. Beta exists only in Season 1, so `same-letter` means waiting for the next Season 1, about 36 weeks if the four seasons run back to back. `next-season` lets the player finish Beta from the first day of Season 2, about 4 weeks after the pause, before its new work. Changing that one word changes the behavior, and both are tested.
+The dates are in `calendar` in `map.json`. Ennis chose Sunday 24 January 2027 for the first run. It ends on Saturday 3 April, and only Season 1's letters open. The draft plan, not approved by Ennis, is that every run from 25 April opens all four seasons side by side, with three-week breaks. Beta then comes back in the next run: a player who pauses on 7 March continues on 9 May, about nine weeks later. That is `same-letter`. The other value, `next-season`, opens the paused letter on the first day of the next run. Both are tested.
+
+## Not ready for replays
+
+These rules fit a run with one season open. They must not be used when several seasons run side by side until each player has one place:
+
+- Only the player's first unfinished letter is open, plus the next one while it is carried over. Today a new player would see the first letter of every season.
+- The X-Coin minimum is counted once per player per two weeks. Today it is counted for every open letter, so one short player could be fined once for each.
+- Runs that ended before a player joined do not count as missed. This needs a saved join date.
 
 ## How each case is handled
 
@@ -40,7 +48,7 @@ Once `ready`, for every task:
 
 ## Before go-live
 
-1. Ennis confirms the numbers and `resume`.
+1. Ennis confirms the numbers, the calendar and `resume`. Replays wait for the section above.
 2. Give the turn-ins rewards. They have none yet, so 200 XC could only come from badges and other work.
 3. Set `status` to `ready` in both `map.json` and `progress-rules.json`.
 4. Move the fine to the server, or keep one host device open. Like today's deadline fines it is charged by a host's browser, so two hosts opening PFLX in the same moment could both charge it.
